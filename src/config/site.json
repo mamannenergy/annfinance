@@ -1,0 +1,15 @@
+{
+  "siteName": "ANN Finance",
+  "domain": "annfinance.annenergy.uk",
+  "adminEmails": [
+    "mohdasadmansoorijbp@gmail.com"
+  ],
+  "firebase": {
+    "apiKey": "AIzaSyBLKYOTZwbrczKfAZNYWIlURD8gCrU9Qtc",
+    "authDomain": "annfinance.firebaseapp.com",
+    "projectId": "annfinance",
+    "storageBucket": "annfinance.firebasestorage.app",
+    "messagingSenderId": "38505674002",
+    "appId": "1:38505674002:web:066488d37ca2411022efcb"
+  }
+}

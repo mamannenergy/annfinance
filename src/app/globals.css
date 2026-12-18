@@ -1,0 +1,113 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-base: #0b0e11;
+  --color-panel: #14171c;
+  --color-raised: #1e2329;
+  --color-hover: #2b3139;
+  --color-edge: #2b3139;
+  --color-ink: #eaecef;
+  --color-sub: #848e9c;
+  --color-faint: #5e6673;
+  --color-up: #0ecb81;
+  --color-down: #f6465d;
+  --color-gold: #f5b83d;
+  --color-tv: #2962ff;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body {
+  background: var(--color-base);
+  color: var(--color-ink);
+}
+
+body {
+  font-family: var(--font-sans);
+  font-feature-settings: 'tnum' 1;
+  -webkit-font-smoothing: antialiased;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Thin dark scrollbars like a trading terminal */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #2b3139 transparent;
+}
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+*::-webkit-scrollbar-thumb {
+  background: #2b3139;
+  border-radius: 3px;
+}
+
+/* Price flash on change */
+@keyframes flash-up {
+  from {
+    background-color: rgb(14 203 129 / 0.22);
+  }
+  to {
+    background-color: transparent;
+  }
+}
+@keyframes flash-down {
+  from {
+    background-color: rgb(246 70 93 / 0.22);
+  }
+  to {
+    background-color: transparent;
+  }
+}
+.flash-up {
+  animation: flash-up 0.8s ease-out;
+}
+.flash-down {
+  animation: flash-down 0.8s ease-out;
+}
+
+/* Scrolling ticker tape */
+@keyframes marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+.marquee {
+  animation: marquee 120s linear infinite;
+}
+.marquee:hover {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marquee,
+  .flash-up,
+  .flash-down {
+    animation: none;
+  }
+}
+
+input[type='number']::-webkit-inner-spin-button,
+input[type='number']::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type='number'] {
+  -moz-appearance: textfield;
+}
+
+.range-gold {
+  accent-color: var(--color-gold);
+}

@@ -1,0 +1,187 @@
+rules_version = '2';
+
+// ANN Finance — Firestore security rules.
+//
+// The website has no server: browsers read and write Firestore directly, so
+// these rules are the security boundary. Publish them in the Firebase console
+// (Firestore Database → Rules) or with `firebase deploy --only firestore:rules`.
+//
+// Keep ADMIN EMAILS in step with "adminEmails" in src/config/site.json
+// (CI checks that they match).
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ── Helpers ─────────────────────────────────────────────────────────────
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return signedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.lower() in ['mohdasadmansoorijbp@gmail.com']; // ADMIN EMAILS
+    }
+
+    function isOwner(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function nowMs() {
+      return request.time.toMillis();
+    }
+
+    // Exchange settings (fee, starting balance), with the app's defaults until
+    // an admin first saves them. One cached read of market/state per request.
+    function marketSettings() {
+      let p = /databases/$(database)/documents/market/state;
+      return exists(p) ? get(p).data.get('settings', {}) : {};
+    }
+
+    function feeRate() {
+      return marketSettings().get('feeRate', 0.001);
+    }
+
+    function startingBalance() {
+      return marketSettings().get('startingBalance', 1000);
+    }
+
+    function activeUser(uid) {
+      return get(/databases/$(database)/documents/users/$(uid)).data.status == 'active';
+    }
+
+    function changed(keys) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasAny(keys);
+    }
+
+    // ── Accounts ────────────────────────────────────────────────────────────
+
+    function validNewAccount(uid) {
+      let d = request.resource.data;
+      return d.id == uid
+        && d.email == request.auth.token.email.lower()
+        && d.name is string && d.name.size() >= 2 && d.name.size() <= 32
+        && d.role == 'user'
+        && d.status == 'active'
+        && d.startingBalance == startingBalance()
+        && d.cash == d.startingBalance
+        && d.reservedCash == 0
+        && d.holdings.size() == 0
+        && d.resets == 0 && d.feesPaid == 0 && d.realizedPnl == 0
+        && d.tradeCount == 0 && d.volume == 0 && d.openOrderCount == 0
+        && d.watchlist.size() <= 100 && d.alerts.size() <= 60
+        && !('flagged' in d);
+    }
+
+    // Owners can trade, reset and edit their lists, but not touch identity,
+    // status or audit flags; commission must always be charged, and money can
+    // only appear through a trade or a reset. (The scheduled audit replays every
+    // changed account against its trades and the market price at each fill.)
+    function validOwnerUpdate() {
+      let d = request.resource.data;
+      let o = resource.data;
+      let isReset = d.resets == o.resets + 1;
+      let moneyIn = (d.cash + d.reservedCash) - (o.cash + o.reservedCash);
+      return o.status == 'active'
+        && !changed(['id', 'email', 'role', 'status', 'createdAt', 'flagged', 'flaggedReason'])
+        && d.name is string && d.name.size() >= 2 && d.name.size() <= 32
+        && d.cash is number && d.reservedCash is number
+        && d.cash >= 0 && d.reservedCash >= 0
+        && d.openOrderCount >= 0 && d.openOrderCount <= 50
+        && d.tradeCount >= o.tradeCount
+        && d.volume >= o.volume
+        && d.feesPaid >= o.feesPaid
+        && (d.feesPaid - o.feesPaid) >= (d.volume - o.volume) * feeRate() * 0.999 - 0.00001
+        && d.watchlist.size() <= 100 && d.alerts.size() <= 60
+        && (isReset || d.tradeCount > o.tradeCount || moneyIn <= 0.0001)
+        && (isReset
+              ? d.startingBalance == startingBalance() && d.cash == d.startingBalance
+                && d.reservedCash == 0 && d.holdings.size() == 0 && d.openOrderCount == 0
+              : d.resets == o.resets && d.startingBalance == o.startingBalance);
+    }
+
+    match /users/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow create: if isOwner(uid) && validNewAccount(uid);
+      allow update: if (isOwner(uid) && validOwnerUpdate()) || isAdmin();
+      allow delete: if false;
+
+      match /orders/{orderId} {
+        function validNewOrder() {
+          let d = request.resource.data;
+          return d.id == orderId && d.userId == uid
+            && d.symbol is string && d.symbol.size() <= 32
+            && d.side in ['buy', 'sell'] && d.type in ['market', 'limit', 'stop_limit']
+            && d.status in ['open', 'filled', 'cancelled', 'rejected']
+            && d.qty > 0
+            && d.createdAt >= nowMs() - 600000 && d.createdAt <= nowMs() + 600000;
+        }
+        function validOrderUpdate() {
+          return resource.data.status == 'open'
+            && !changed(['id', 'userId', 'symbol', 'side', 'type', 'qty', 'price', 'stopPrice', 'createdAt'])
+            && request.resource.data.status in ['open', 'filled', 'cancelled'];
+        }
+        allow read: if isOwner(uid) || isAdmin();
+        allow create: if (isOwner(uid) && activeUser(uid) && validNewOrder()) || isAdmin();
+        allow update: if (isOwner(uid) && activeUser(uid) && validOrderUpdate()) || isAdmin();
+        allow delete: if false;
+      }
+
+      match /trades/{tradeId} {
+        allow read: if isOwner(uid) || isAdmin();
+        allow create: if (isOwner(uid) && activeUser(uid) && validTrade(tradeId, uid)) || isAdmin();
+        allow update, delete: if false;
+      }
+    }
+
+    // A fill: price × quantity adds up, commission is charged, not dated in the future.
+    function validTrade(tradeId, uid) {
+      let d = request.resource.data;
+      return d.id == tradeId && d.userId == uid
+        && d.side in ['buy', 'sell'] && d.qty > 0 && d.price > 0
+        && math.abs(d.gross - d.qty * d.price) <= 0.000001 + d.gross * 0.000001
+        && d.fee >= d.gross * feeRate() * 0.999 - 0.000001
+        && d.ts <= nowMs() + 600000;
+    }
+
+    // Exchange-wide copies used by the admin console and the scheduled jobs.
+    match /openOrders/{orderId} {
+      allow read: if isAdmin();
+      allow create, update: if isAdmin()
+        || (signedIn() && request.resource.data.userId == request.auth.uid && request.resource.data.id == orderId
+            && request.resource.data.status == 'open' && activeUser(request.auth.uid));
+      allow delete: if isAdmin() || (signedIn() && (resource == null || resource.data.userId == request.auth.uid));
+    }
+
+    match /trades/{tradeId} {
+      allow read: if isAdmin();
+      allow create: if (signedIn() && activeUser(request.auth.uid) && validTrade(tradeId, request.auth.uid)) || isAdmin();
+      allow update, delete: if false;
+    }
+
+    // ── Exchange data ───────────────────────────────────────────────────────
+
+    // Prices, settings and listings: public, changed only by admins.
+    match /market/state {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Written by the scheduled GitHub Actions job (service account; rules don't apply to it).
+    match /leaderboard/{docId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /audit/{entryId} {
+      allow read, create: if isAdmin();
+      allow update, delete: if false;
+    }
+
+    match /platform/{docId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+  }
+}
