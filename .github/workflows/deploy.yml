@@ -31,11 +31,19 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run check-config
+      - uses: actions/cache@v5
+        with:
+          path: public/data/news.json
+          key: news-${{ github.run_id }}
+          restore-keys: news-
       - name: Fetch the news (never fails the build)
         run: npm run news
         env:
           GCP_SERVICE_ACCOUNT_JSON: ${{ secrets.GCP_SERVICE_ACCOUNT_JSON }}
       - run: npm run build
+        env:
+          NEXT_PUBLIC_APP_CHECK_SITE_KEY: ${{ vars.NEXT_PUBLIC_APP_CHECK_SITE_KEY }}
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
