@@ -70,6 +70,8 @@ service cloud.firestore {
         && d.holdings.size() == 0
         && d.resets == 0 && d.feesPaid == 0 && d.realizedPnl == 0
         && d.tradeCount == 0 && d.volume == 0 && d.openOrderCount == 0
+        && d.get('rankingAlias', '') is string
+        && (d.get('rankingAlias','') == '' || d.rankingAlias.matches('^[A-Za-z0-9_-]{2,24}$'))
         && d.watchlist.size() <= 100 && d.alerts.size() <= 60
         && !('flagged' in d);
     }
@@ -93,6 +95,8 @@ service cloud.firestore {
         && d.volume >= o.volume
         && d.feesPaid >= o.feesPaid
         && (d.feesPaid - o.feesPaid) >= (d.volume - o.volume) * feeRate() * 0.999 - 0.00001
+        && d.get('rankingAlias', '') is string
+        && (d.get('rankingAlias','') == '' || d.rankingAlias.matches('^[A-Za-z0-9_-]{2,24}$'))
         && d.watchlist.size() <= 100 && d.alerts.size() <= 60
         && (isReset || d.tradeCount > o.tradeCount || moneyIn <= 0.0001)
         && (isReset

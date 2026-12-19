@@ -20,7 +20,12 @@ export function OrderBook({ symbol, className }: { symbol: string; className?: s
   const a = map.get(symbol);
   const [view, setView] = useState<'both' | 'bids' | 'asks'>('both');
   const book = useMemo(() => (a && now ? orderBook(a, now, adj.get(symbol), 16) : null), [a, now, adj, symbol]);
-  if (!a || !book || !Number.isFinite(book.mid)) return <Panel title="Order book" className={className}><Empty>Waiting for prices…</Empty></Panel>;
+  if (!a || !book || !Number.isFinite(book.mid))
+    return (
+      <Panel title="Simulated order book" className={className}>
+        <Empty>Waiting for prices…</Empty>
+      </Panel>
+    );
   const asksN = view === 'both' ? 12 : view === 'asks' ? 24 : 0;
   const bidsN = view === 'both' ? 12 : view === 'bids' ? 24 : 0;
   const asks = book.asks.slice(0, asksN);
@@ -36,11 +41,15 @@ export function OrderBook({ symbol, className }: { symbol: string; className?: s
   return (
     <Panel
       className={className}
-      title="Order book"
+      title="Simulated order book"
       right={
         <div className="flex gap-1">
           {(['both', 'bids', 'asks'] as const).map((v) => (
-            <button key={v} onClick={() => setView(v)} className={clsx('rounded px-1.5 py-0.5 text-[10px] uppercase', view === v ? 'bg-hover text-ink' : 'text-faint hover:text-sub')}>
+            <button
+              key={v}
+              onClick={() => setView(v)}
+              className={clsx('rounded px-1.5 py-0.5 text-[10px] uppercase', view === v ? 'bg-hover text-ink' : 'text-faint hover:text-sub')}
+            >
               {v}
             </button>
           ))}
@@ -73,8 +82,16 @@ export function OrderBook({ symbol, className }: { symbol: string; className?: s
 
 function BookRow({ price, qty, depth, side, refPrice }: { price: number; qty: number; depth: number; side: 'buy' | 'sell'; refPrice: number }) {
   return (
-    <button onClick={() => setOrderPrice(price)} className="relative grid w-full grid-cols-3 px-3 py-[3px] text-left hover:bg-hover" title="Click to use this price">
-      <span className={clsx('absolute inset-y-0 right-0', side === 'buy' ? 'bg-up/10' : 'bg-down/10')} style={{ width: `${Math.min(100, depth * 100)}%` }} aria-hidden />
+    <button
+      onClick={() => setOrderPrice(price)}
+      className="relative grid w-full grid-cols-3 px-3 py-[3px] text-left hover:bg-hover"
+      title="Click to use this price"
+    >
+      <span
+        className={clsx('absolute inset-y-0 right-0', side === 'buy' ? 'bg-up/10' : 'bg-down/10')}
+        style={{ width: `${Math.min(100, depth * 100)}%` }}
+        aria-hidden
+      />
       <span className={clsx('num relative', side === 'buy' ? 'text-up' : 'text-down')}>{fmtPrice(price, refPrice)}</span>
       <span className="num relative text-right text-ink">{fmtQty(qty)}</span>
       <span className="num relative text-right text-sub">{fmtCompact(qty * price, false)}</span>
@@ -88,7 +105,7 @@ export function RecentTrades({ symbol, className }: { symbol: string; className?
   const a = map.get(symbol);
   const trades = useMemo(() => (a && now ? recentTrades(a, now, adj.get(symbol), 30) : []), [a, now, adj, symbol]);
   return (
-    <Panel title="Market trades" className={className} bodyClass="overflow-y-auto">
+    <Panel title="Simulated trades" className={className} bodyClass="overflow-y-auto">
       <div className="grid grid-cols-3 px-3 py-1.5 text-[11px] text-faint">
         <span>Price (GBP)</span>
         <span className="text-right">Amount</span>
@@ -129,13 +146,17 @@ export function MarketSelector({ current, className }: { current: string; classN
         return { a, p, ch: st.open24 > 0 ? p / st.open24 - 1 : 0, vol: st.volume24 };
       })
       .sort((x, y) => {
-        const v = sort.k === 'symbol' ? x.a.symbol.localeCompare(y.a.symbol) : sort.k === 'price' ? x.p - y.p : sort.k === 'change' ? x.ch - y.ch : x.vol - y.vol;
+        const v =
+          sort.k === 'symbol' ? x.a.symbol.localeCompare(y.a.symbol) : sort.k === 'price' ? x.p - y.p : sort.k === 'change' ? x.ch - y.ch : x.vol - y.vol;
         return v * sort.dir;
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [assets, stats, now, adj, q, cat, sort, user?.watchlist]);
   const header = (k: SortKey, label: string, right?: boolean) => (
-    <button onClick={() => setSort((s) => ({ k, dir: s.k === k ? (s.dir === 1 ? -1 : 1) : -1 }))} className={clsx('text-[11px] text-faint hover:text-sub', right && 'text-right')}>
+    <button
+      onClick={() => setSort((s) => ({ k, dir: s.k === k ? (s.dir === 1 ? -1 : 1) : -1 }))}
+      className={clsx('text-[11px] text-faint hover:text-sub', right && 'text-right')}
+    >
       {label}
       {sort.k === k ? (sort.dir === 1 ? ' ▲' : ' ▼') : ''}
     </button>
@@ -143,11 +164,21 @@ export function MarketSelector({ current, className }: { current: string; classN
   return (
     <Panel className={className} bodyClass="flex min-h-0 flex-col">
       <div className="p-2">
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" className="w-full rounded border border-edge bg-base px-2 py-1.5 text-xs outline-none focus:border-gold" />
+        <input
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          aria-label="Search trading pairs"
+          placeholder="Search"
+          className="w-full rounded border border-edge bg-base px-2 py-1.5 text-xs outline-none focus:border-gold"
+        />
       </div>
       <div className="flex gap-1 overflow-x-auto px-2 pb-1 text-[11px]">
         {(['fav', 'all', ...CATEGORY_ORDER] as const).map((c) => (
-          <button key={c} onClick={() => setCat(c)} className={clsx('shrink-0 rounded px-1.5 py-0.5', cat === c ? 'text-gold' : 'text-sub hover:text-ink')}>
+          <button
+            key={c}
+            onClick={() => setCat(c)}
+            className={clsx('shrink-0 rounded px-1.5 py-0.5', cat === c ? 'text-gold' : 'text-sub hover:text-ink')}
+          >
             {c === 'fav' ? '★' : c === 'all' ? 'All' : CATEGORY_LABEL[c]}
           </button>
         ))}

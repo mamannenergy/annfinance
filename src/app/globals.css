@@ -7,10 +7,10 @@
   --color-hover: #2b3139;
   --color-edge: #2b3139;
   --color-ink: #eaecef;
-  --color-sub: #848e9c;
-  --color-faint: #5e6673;
+  --color-sub: #aab4c2;
+  --color-faint: #a0abba;
   --color-up: #0ecb81;
-  --color-down: #f6465d;
+  --color-down: #ff7888;
   --color-gold: #f5b83d;
   --color-tv: #2962ff;
   --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
@@ -110,4 +110,29 @@ input[type='number'] {
 
 .range-gold {
   accent-color: var(--color-gold);
+}
+
+:focus-visible {outline:2px solid var(--color-gold); outline-offset:3px}
+dialog::backdrop {background:#000b}
+dialog[open]{margin:auto;max-height:90dvh;color:var(--color-ink);overflow-y:auto}
+body:has(dialog[open]) { overflow:hidden }
+@media(max-width:767px){
+ header button,main button,dialog button {min-height:44px}
+ header button {padding-inline:8px}
+ input,select{font-size:16px!important;min-width:0}
+ main .market-table {min-width:0;width:100%;table-layout:fixed}
+ .market-table :is(th,td){padding:9px 4px}
+ .market-table :is(th,td):not(:nth-child(2),:nth-child(3),:nth-child(4)){display:none}
+ .market-table :is(th,td):nth-child(2){width:47%}
+ .market-table td:nth-child(2)>div>div:first-child{display:none}
+ .market-table td:nth-child(2) a{white-space:normal;overflow-wrap:anywhere}
+ .market-table td:nth-child(3){font-size:12px;overflow-wrap:anywhere}
+}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+
+@media(max-width:767px) {
+ .market-table td:nth-child(2)>div{gap:2px}
+ .market-table td:nth-child(2)>div>div>div:first-child {flex-wrap:wrap}
+ .market-table td:nth-child(2) a{font-size:12px}
+ .market-table td:nth-child(4) span{min-width:0;padding-inline:1px;font-size:11px}
 }

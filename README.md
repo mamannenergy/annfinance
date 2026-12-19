@@ -46,7 +46,7 @@ categorised, scored for sentiment and tagged to tickers. Optional news-driven pr
 **Accounts** — registration window with £1,000 demo funds, Firebase Authentication (password
 reset and email verification by email, built-in protection against password guessing), portfolio
 with equity curve (replayed from fills), allocation chart, realised/unrealised P&L, commission
-paid, order/trade history, demo reset when funds run out, leaderboard rebuilt every six hours.
+paid, order/trade history, demo reset when funds run out, opt-in alias leaderboard scheduled every six hours.
 
 **Admin console** (`/admin`)
 - **Price control** with live preview: set the price now, steer it to a target over time,
@@ -55,7 +55,7 @@ paid, order/trade history, demo reset when funds run out, leaderboard rebuilt ev
 - Assets & listings (edit base price, volatility, popularity, delist; list new models), users
   (credit/debit demo funds, reset, suspend), all open orders and the trade tape, commission rate /
   starting balance / exchange-wide halt / announcement banner / news sources, backups (download a
-  copy any time; encrypted nightly backups in GitHub Actions), full audit log.
+  copy any time; encrypted nightly backups once configured and verified in GitHub Actions), full audit log.
 
 ---
 
@@ -102,7 +102,7 @@ GitHub Actions (service account) ─┘ match resting orders · balance audit ·
    - *Settings → Secrets and variables → Actions*: `GCP_SERVICE_ACCOUNT_JSON` (the whole JSON key
      file) and `BACKUP_PASSPHRASE` (a long random passphrase — keep a copy).
    - *Settings → Advanced Security*: turn on Dependabot alerts and security updates.
-3. **Domain** — in the DNS for `annenergy.uk` (managed in Vercel), add a `CNAME` record
+3. **Domain** — in the DNS for `annenergy.uk` (managed in Hostinger per the December 2026 runbook), add a `CNAME` record
    `annfinance` → `<github-user>.github.io`. Then *Settings → Pages → Custom domain*:
    `annfinance.annenergy.uk`, and tick *Enforce HTTPS* once the certificate is issued.
 4. **Admin** — sign up on the site with the e-mail in `site.json`/`firestore.rules`, open the
@@ -122,7 +122,7 @@ Checks (the same as CI): `npm run typecheck`, `npm run lint`, `npm run check-con
 (the backend end to end: accounts, orders, commission, matching, admin, the balance audit),
 `npm run build`, and `npm run test:rules` — the site's own trading code run against the Firestore
 emulator with `firestore.rules` loaded, as visitors, traders and admins, plus the writes a cheat
-would try (needs Java 21+).
+would try (needs Java 25+ for Firebase CLI 16).
 
 Preview the exported site the way GitHub Pages serves it, and run the browser test:
 ```bash
@@ -167,3 +167,20 @@ prices an operator can set by hand cannot be run with real customer funds. If yo
 legitimate options include a premium subscription for advanced tools while demo funds stay
 virtual — or partnering with an FCA-authorised firm, with manual price control removed for any
 real-money market.
+
+## December 2026 update
+
+Released 19 Dec 2026. Guided mode is the initial layout; Pro keeps the advanced terminal. Search, sorting and page state are reflected in the URL. The leaderboard now requires an explicit public alias, so existing accounts are private by default. The ranking document (`leaderboard/current`, format 2) is written by the Jobs workflow, so the leaderboard stays empty until the `GCP_SERVICE_ACCOUNT_JSON` secret is set and the audit job has run (Actions → Jobs → Run workflow → `match audit`). The Firestore rules in this release add validation for `rankingAlias`; publish them in the Firebase console. Operating procedures, accounts, DNS and backups are in the ANN Finance runbook kept with the owner's backups.
+
+Run the automated release checks with a local build and disposable test credentials. The test intercepts requests and serves files from the specified folder.
+
+```bash
+npm ci
+NEXT_PUBLIC_DATA_MODE=local npm run build
+python -m pip install playwright pyyaml
+python -m playwright install chromium
+python scripts/tests/release_smoke.py
+python scripts/tests/workflow_check.py
+```
+
+Clear any local overrides before the production build. Run npm run check-config before publishing. The deployment workflow rejects local mode. The browser App Check integration is off until a reCAPTCHA Enterprise site key is configured in the repository variable NEXT_PUBLIC_APP_CHECK_SITE_KEY. Register the site, review privacy implications and monitor legitimate traffic before considering enforcement.

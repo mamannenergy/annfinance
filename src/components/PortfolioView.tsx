@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/client/api';
 import { priceAt } from '@/lib/market/engine';
 import { clsx, fmtGBP, fmtPct, roundDp } from '@/lib/market/format';
@@ -21,7 +21,16 @@ export function PortfolioView() {
   const toast = useToast();
   const [tab, setTab] = useState<'holdings' | 'trades' | 'orders'>('holdings');
   const trades = useHistory('trades', accountVersion, !!user, 2000) as TradeDoc[];
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (location.hash.startsWith('#order-')) setTab('orders');
+    }, 0);
+    return () => clearTimeout(timer);
+  }, []);
   const orders = useHistory('orders', accountVersion, !!user && tab === 'orders', 300) as OrderDoc[];
+  useEffect(() => {
+    if (location.hash.startsWith('#order-')) document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: 'center' });
+  }, [orders.length]);
 
   // Rebuild the equity curve by replaying fills against historical prices.
   const curve = useMemo(() => {
@@ -57,7 +66,9 @@ export function PortfolioView() {
     return (
       <div className="mx-auto max-w-lg px-4 py-16 text-center">
         <h1 className="text-2xl font-bold">Your portfolio</h1>
-        <p className="mt-3 text-sm text-sub">Create an account to get {fmtGBP(state.settings.startingBalance, 0)} in demo funds and start building an AI portfolio.</p>
+        <p className="mt-3 text-sm text-sub">
+          Create an account to get {fmtGBP(state.settings.startingBalance, 0)} in demo funds and start building an AI portfolio.
+        </p>
         <div className="mt-6 flex justify-center gap-3">
           <Button onClick={() => openAuth('register')}>Sign up</Button>
           <Button variant="outline" onClick={() => openAuth('login')}>
@@ -67,9 +78,20 @@ export function PortfolioView() {
       </div>
     );
   }
-  if (!account) return <div className="p-10 text-center text-sm text-sub">Loading your account…</div>;
+  if (!account)
+    return (
+      <div className="p-10 text-center text-sm text-sub">
+        Waiting for current account data.{' '}
+        <button className="text-gold" onClick={() => void refreshAccount()}>
+          Retry
+        </button>
+      </div>
+    );
 
-  const slices = [...account.holdings.map((h) => ({ label: h.symbol, value: h.value })), { label: 'Cash', value: account.cash + account.reservedCash }].filter((s) => s.value > 0.005);
+  const slices = [
+    ...account.holdings.map((h) => ({ label: h.symbol, value: h.value })),
+    { label: 'Cash', value: account.cash + account.reservedCash },
+  ].filter((s) => s.value > 0.005);
   const total = slices.reduce((s, x) => s + x.value, 0);
   const reset = async () => {
     if (!confirm('Reset your demo account? Open orders are cancelled, holdings are cleared and your balance returns to the starting amount.')) return;
@@ -103,13 +125,37 @@ export function PortfolioView() {
         </div>
       ) : null}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        <Stat label="Total equity" value={fmtGBP(account.equity)} sub={<span className={roundDp(account.pnl, 2) < 0 ? 'text-down' : 'text-up'}>{fmtGBP(account.pnl)} ({fmtPct(account.returnPct)})</span>} />
+        <Stat
+          label="Total equity"
+          value={fmtGBP(account.equity)}
+          sub={
+            <span className={roundDp(account.pnl, 2) < 0 ? 'text-down' : 'text-up'}>
+              {fmtGBP(account.pnl)} ({fmtPct(account.returnPct)})
+            </span>
+          }
+        />
         <Stat label="Available cash" value={fmtGBP(account.cash)} sub={<span className="text-sub">{fmtGBP(account.reservedCash)} in open orders</span>} />
-        <Stat label="Holdings value" value={fmtGBP(account.holdingsValue)} sub={<span className={account.unrealizedPnl >= 0 ? 'text-up' : 'text-down'}>Unrealised {fmtGBP(account.unrealizedPnl)}</span>} />
-        <Stat label="Realised P&L" value={<span className={account.realizedPnl >= 0 ? 'text-up' : 'text-down'}>{fmtGBP(account.realizedPnl)}</span>} sub={<span className="text-sub">{account.tradeCount} trade{account.tradeCount === 1 ? '' : 's'}</span>} />
-        <Stat label="Commission paid" value={fmtGBP(account.feesPaid, 4)} sub={<span className="text-sub">{(account.feeRate * 100).toFixed(2)}% per trade</span>} />
+        <Stat
+          label="Holdings value"
+          value={fmtGBP(account.holdingsValue)}
+          sub={<span className={account.unrealizedPnl >= 0 ? 'text-up' : 'text-down'}>Unrealised {fmtGBP(account.unrealizedPnl)}</span>}
+        />
+        <Stat
+          label="Realised P&L"
+          value={<span className={account.realizedPnl >= 0 ? 'text-up' : 'text-down'}>{fmtGBP(account.realizedPnl)}</span>}
+          sub={
+            <span className="text-sub">
+              {account.tradeCount} trade{account.tradeCount === 1 ? '' : 's'}
+            </span>
+          }
+        />
+        <Stat
+          label="Commission paid"
+          value={fmtGBP(account.feesPaid, 4)}
+          sub={<span className="text-sub">{(account.feeRate * 100).toFixed(2)}% per trade</span>}
+        />
       </div>
-      <div className="mt-4 grid gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <Panel title="Equity curve" right={<span className="text-xs text-sub">replayed from your fills</span>} className="h-[340px]">
           {curve.length >= 2 ? (
             <MiniAreaChart data={curve} className="h-[290px] w-full" color={account.pnl >= 0 ? '#0ecb81' : '#f6465d'} />
@@ -173,7 +219,7 @@ export function PortfolioView() {
               </thead>
               <tbody>
                 {orders.map((o) => (
-                  <tr key={o.id} className="border-t border-edge/40">
+                  <tr key={o.id} id={'order-' + o.id} className="target:bg-gold/20 border-t border-edge/40">
                     <td className="px-3 py-1.5 text-sub">{new Date(o.createdAt).toLocaleString('en-GB')}</td>
                     <td className="px-3 py-1.5">{o.symbol}/GBP</td>
                     <td className="px-3 py-1.5">{o.type.replace('_', '-')}</td>
@@ -199,7 +245,7 @@ function Donut({ slices, total }: { slices: { label: string; value: number }[]; 
   const C = 2 * Math.PI * R;
   const offsets = slices.map((_, i) => slices.slice(0, i).reduce((s, x) => s + x.value / total, 0));
   return (
-    <svg width="180" height="180" viewBox="0 0 180 180" className="shrink-0" role="img" aria-label="Portfolio allocation">
+    <svg width="180" height="180" viewBox="0 0 180 180" className="shrink-0 max-[480px]:w-28" role="img" aria-label="Portfolio allocation">
       <g transform="translate(90 90) rotate(-90)">
         {slices.map((s, i) => (
           <circle
@@ -222,4 +268,3 @@ function Donut({ slices, total }: { slices: { label: string; value: number }[]; 
     </svg>
   );
 }
-

@@ -129,7 +129,7 @@ on('POST', '/api/auth/refresh', async () => {
 // ─── Market & account ───────────────────────────────────────────────────
 
 on('GET', '/api/market/state', async () => {
-  const m = await getMarket();
+  const m = await getMarket(true);
   return { serverTime: Date.now(), state: m.state };
 });
 
@@ -174,6 +174,15 @@ on('POST', '/api/account/reset', async () => {
   return { account: fresh ? accountSnapshot(fresh, m) : null };
 });
 
+on('POST', '/api/account/ranking', async ({ body }) => {
+  const u = await requireUser();
+  const alias = (body as { alias?: unknown })?.alias;
+  if (typeof alias !== 'string' || (alias !== '' && !/^[A-Za-z0-9_-]{2,24}$/.test(alias)))
+    throw new AppError(400, 'Choose 2–24 letters, digits, underscores or hyphens.');
+  await getRepo().patchUser(u.id, { rankingAlias: alias });
+  return { rankingAlias: alias };
+});
+
 on('POST', '/api/account/watchlist', async ({ body }) => {
   const u = await requireUser();
   const { symbol, on: add } = WatchlistSchema.parse(body);
@@ -212,8 +221,11 @@ on('POST', '/api/orders', async ({ body }) => {
   orderTimes.push(now);
   const b = OrderSchema.parse(body);
   const result = await placeOrder(u.id, b);
-  const [m, fresh] = await Promise.all([getMarket(), getRepo().getUser(u.id)]);
-  return { order: result.order, filled: result.filled, account: fresh ? accountSnapshot(fresh, m) : null };
+  // The transaction is committed. A delayed account read must never look like a failed order.
+  const account = await Promise.all([getMarket(), getRepo().getUser(u.id)])
+    .then(([market, fresh]) => (fresh ? accountSnapshot(fresh, market) : null))
+    .catch(() => null);
+  return { ...result, account };
 });
 
 on('DELETE', '/api/orders/:id', async ({ params }) => {
@@ -263,7 +275,7 @@ on('GET', '/api/leaderboard', async () => {
   const repo = getRepo();
   if (repo.kind === 'firebase') {
     const lb = await (repo as unknown as { getLeaderboard(): Promise<Leaderboard | null> }).getLeaderboard();
-    return lb ?? { rows: [], traders: 0, updatedAt: 0 };
+    return lb?.format === 2 ? lb : { rows: [], traders: 0, updatedAt: 0 };
   }
   const [m, users] = await Promise.all([getMarket(), repo.listUsers(2000)]);
   return computeLeaderboard(users, m);
@@ -335,7 +347,15 @@ on('POST', '/api/admin/adjustments', async ({ body }) => {
   if (b.kind === 'shift') {
     adj = { ...base, kind: 'shift', start: now, factor: b.targetPrice / current, fromPrice: current, toPrice: b.targetPrice };
   } else if (b.kind === 'glide') {
-    adj = { ...base, kind: 'glide', start: now, end: now + b.durationMinutes * 60_000, factor: b.targetPrice / current, fromPrice: current, toPrice: b.targetPrice };
+    adj = {
+      ...base,
+      kind: 'glide',
+      start: now,
+      end: now + b.durationMinutes * 60_000,
+      factor: b.targetPrice / current,
+      fromPrice: current,
+      toPrice: b.targetPrice,
+    };
   } else if (b.kind === 'correction') {
     if (b.to <= b.from) throw new AppError(400, 'The correction end must be after its start');
     if (b.from < a.launch) throw new AppError(400, 'The correction cannot start before the asset launched');
@@ -440,9 +460,22 @@ on('GET', '/api/admin/users/:id', async ({ params }) => {
   const repo = getRepo();
   const u = await repo.getUser(params.id);
   if (!u) throw new AppError(404, 'User not found');
-  const [m, open, orders, trades] = await Promise.all([getMarket(), repo.listUserOpenOrders(u.id), repo.listUserOrders(u.id, 100), repo.listUserTrades(u.id, 100)]);
+  const [m, open, orders, trades] = await Promise.all([
+    getMarket(),
+    repo.listUserOpenOrders(u.id),
+    repo.listUserOrders(u.id, 100),
+    repo.listUserTrades(u.id, 100),
+  ]);
   return {
-    user: { ...publicUser(u), lastLoginAt: u.lastLoginAt ?? null, tradeCount: u.tradeCount ?? 0, volume: u.volume ?? 0, feesPaid: u.feesPaid ?? 0, flagged: !!u.flagged, flaggedReason: u.flaggedReason ?? null },
+    user: {
+      ...publicUser(u),
+      lastLoginAt: u.lastLoginAt ?? null,
+      tradeCount: u.tradeCount ?? 0,
+      volume: u.volume ?? 0,
+      feesPaid: u.feesPaid ?? 0,
+      flagged: !!u.flagged,
+      flaggedReason: u.flaggedReason ?? null,
+    },
     account: accountSnapshot(u, m),
     openOrders: open,
     orders,
@@ -480,7 +513,11 @@ on('PATCH', '/api/admin/users/:id', async ({ params, body }) => {
     default:
       throw new AppError(400, 'Admin rights are set by the admin e-mail list in src/config/site.json and firestore.rules.');
   }
-  await audit(actor(admin), `user.${b.action}`, u.id, { email: u.email, ...('amount' in b ? { amount: b.amount } : {}), ...('note' in b && b.note ? { note: b.note } : {}) });
+  await audit(actor(admin), `user.${b.action}`, u.id, {
+    email: u.email,
+    ...('amount' in b ? { amount: b.amount } : {}),
+    ...('note' in b && b.note ? { note: b.note } : {}),
+  });
   const fresh = await repo.getUser(u.id);
   const m = await getMarket();
   return { user: fresh ? publicUser(fresh) : null, account: fresh ? accountSnapshot(fresh, m) : null };

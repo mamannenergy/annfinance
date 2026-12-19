@@ -81,7 +81,10 @@ async function main() {
   const o = r.data.order;
   const gross = o.qty * o.avgPrice;
   check(Math.abs(o.fee - Math.round(gross * 0.001 * 1e8) / 1e8) < 1e-6, `fee is 0.1% of gross (fee ${o.fee.toFixed(6)})`);
-  check(Math.abs(r.data.account.cash - (1000 - gross - o.fee)) < 1e-6 && r.data.account.cash >= 900 - 1e-6, `cash debited incl. fee -> ${r.data.account.cash.toFixed(6)}`);
+  check(
+    Math.abs(r.data.account.cash - (1000 - gross - o.fee)) < 1e-6 && r.data.account.cash >= 900 - 1e-6,
+    `cash debited incl. fee -> ${r.data.account.cash.toFixed(6)}`,
+  );
   check(Math.abs(r.data.account.holdings.find((h: Any) => h.symbol === 'CHATGPT').qty - o.qty) < 1e-12, 'holding matches the fill');
   r = await post('/api/orders', { symbol: 'CHATGPT', side: 'sell', type: 'market', qty: Math.round((o.qty / 2) * 1e8) / 1e8 });
   check(r.status === 200 && r.data.filled && r.data.account.feesPaid > o.fee, 'market sell half; fees accumulate');
@@ -112,7 +115,14 @@ async function main() {
   check(r.data.filled && r.data.order.avgPrice <= Math.round(p * 1.05 * 100) / 100 + 1e-9, 'marketable limit fills at or better than the limit');
   r = await post('/api/orders', { symbol: 'GPT63', side: 'buy', type: 'stop_limit', price: p * 0.9, stopPrice: p * 0.9, qty: 0.1 });
   check(r.status === 400, `buy stop below price rejected (${r.data.error})`);
-  r = await post('/api/orders', { symbol: 'GPT63', side: 'buy', type: 'stop_limit', price: Math.round(p * 1.3 * 100) / 100, stopPrice: Math.round(p * 1.25 * 100) / 100, qty: 0.1 });
+  r = await post('/api/orders', {
+    symbol: 'GPT63',
+    side: 'buy',
+    type: 'stop_limit',
+    price: Math.round(p * 1.3 * 100) / 100,
+    stopPrice: Math.round(p * 1.25 * 100) / 100,
+    qty: 0.1,
+  });
   check(r.status === 200 && r.data.order.status === 'open', 'stop-limit buy rests');
 
   // ── Watchlist & alerts ─────────────────────────────────────────────────
@@ -140,10 +150,22 @@ async function main() {
   check(lo.status === 'open', 'limit buy 3% below rests');
   await post('/api/auth/logout');
   await post('/api/auth/login', { email: 'admin@aixchange.test', password: 'adminpass123' });
-  r = await post('/api/admin/adjustments', { kind: 'shift', symbol: 'CLAUDECODE', targetPrice: Math.round(p * 0.9 * 100) / 100, note: 'internal', publicNote: 'Price correction test' });
-  check(r.status === 200 && Math.abs(r.data.priceAfter / (p * 0.9) - 1) < 0.02, `admin shift applied (${r.data.priceBefore?.toFixed(2)} -> ${r.data.priceAfter?.toFixed(2)})`);
+  r = await post('/api/admin/adjustments', {
+    kind: 'shift',
+    symbol: 'CLAUDECODE',
+    targetPrice: Math.round(p * 0.9 * 100) / 100,
+    note: 'internal',
+    publicNote: 'Price correction test',
+  });
+  check(
+    r.status === 200 && Math.abs(r.data.priceAfter / (p * 0.9) - 1) < 0.02,
+    `admin shift applied (${r.data.priceBefore?.toFixed(2)} -> ${r.data.priceAfter?.toFixed(2)})`,
+  );
   const st = (await call('/api/market/state')).data.state;
-  check(st.adjustments.some((x: Any) => x.symbol === 'CLAUDECODE') && st.adjustments.every((x: Any) => !x.note), 'internal note kept out of the public market document');
+  check(
+    st.adjustments.some((x: Any) => x.symbol === 'CLAUDECODE') && st.adjustments.every((x: Any) => !x.note),
+    'internal note kept out of the public market document',
+  );
   await post('/api/auth/logout');
   await post('/api/auth/login', { email: 'ana@example.com', password: 'password123' });
   await sleep(11_000);
@@ -152,7 +174,10 @@ async function main() {
   const filled = (await call('/api/account/orders')).data.orders.find((x: Any) => x.id === lo.id);
   check(filled.status === 'filled' && Math.abs(filled.avgPrice - lim) < 1e-9, `filled at the limit price ${filled.avgPrice}`);
   const trades = (await call('/api/account/trades')).data.trades;
-  check(trades.some((t: Any) => t.orderId === lo.id && t.liquidity === 'maker'), 'maker trade recorded');
+  check(
+    trades.some((t: Any) => t.orderId === lo.id && t.liquidity === 'maker'),
+    'maker trade recorded',
+  );
 
   await post('/api/auth/logout');
   await post('/api/auth/login', { email: 'admin@aixchange.test', password: 'adminpass123' });
@@ -173,7 +198,16 @@ async function main() {
   r = await post('/api/orders', { symbol: 'GPT63', side: 'buy', type: 'market', quoteQty: 5 });
   check(r.status === 409, `halted market rejects orders (${r.data.error})`);
   await call('/api/admin/assets', 'PATCH', { symbol: 'GPT63', patch: { halted: false } });
-  const listing = { symbol: 'TESTAI', name: 'Test AI', org: 'Test Lab', released: '2026-12-01', category: 'llm', kind: 'model', desc: 'Test listing', hype: 40 };
+  const listing = {
+    symbol: 'TESTAI',
+    name: 'Test AI',
+    org: 'Test Lab',
+    released: '2026-12-01',
+    category: 'llm',
+    kind: 'model',
+    desc: 'Test listing',
+    hype: 40,
+  };
   r = await post('/api/admin/assets', listing);
   check(r.status === 200, 'new listing created');
   r = await post('/api/admin/assets', listing);
@@ -199,7 +233,10 @@ async function main() {
   const ao = (await call('/api/admin/orders')).data;
   check(Array.isArray(ao.openOrders) && ao.trades.length > 0, `admin orders: open=${ao.openOrders.length}, trades=${ao.trades.length}`);
   const au = (await call('/api/admin/audit')).data.entries;
-  check(au.some((e: Any) => e.action === 'market.shift' && e.details?.note === 'internal'), 'audit log keeps the internal note');
+  check(
+    au.some((e: Any) => e.action === 'market.shift' && e.details?.note === 'internal'),
+    'audit log keeps the internal note',
+  );
   const backup = (await call('/api/admin/backups/export')).data;
   check(backup.users.length === 2 && backup.trades.length >= 4, `backup export: ${backup.users.length} users, ${backup.trades.length} trades`);
 
@@ -228,7 +265,13 @@ async function main() {
   check(honest.ok, `honest account passes the balance audit (${honest.reason ?? `${honest.trades} trades`})`);
   const tampered = auditAccount({ ...ana, cash: ana.cash + 500 }, anaTrades, anaOpen, credit, m);
   check(!tampered.ok, `edited balance is caught (${tampered.reason})`);
-  const fake = auditAccount(ana, [...anaTrades, { ...anaTrades[0], id: 't_fake', price: anaTrades[0].price * 0.5, gross: anaTrades[0].gross * 0.5 }], anaOpen, credit, m);
+  const fake = auditAccount(
+    ana,
+    [...anaTrades, { ...anaTrades[0], id: 't_fake', price: anaTrades[0].price * 0.5, gross: anaTrades[0].gross * 0.5 }],
+    anaOpen,
+    credit,
+    m,
+  );
   check(!fake.ok, `fake cheap fill is caught (${fake.reason})`);
 
   // ── Exhaustion & reset ──────────────────────────────────────────────────
@@ -243,9 +286,35 @@ async function main() {
   const afterReset = auditAccount(ana, await repo.listUserTrades(anaId, 10_000), [], adminCashSince(log, anaId, auditSince(ana)), m);
   check(afterReset.ok, `audit after reset passes (${afterReset.reason ?? 'ok'})`);
 
+  const { tickerStats } = await import('@/lib/market/engine');
+  const sample = m.map.get('CHATGPT')!;
+  const prices = new Map<number, number>();
+  for (const t of [now, now + 10000, now + 1000000, now + 86400000]) {
+    assert.deepEqual(tickerStats(sample, t, undefined, prices), tickerStats(sample, t));
+    assert.ok(prices.size <= 96);
+  }
+  check(true, 'cached and uncached model statistics agree across time windows');
+  const { budgetUnits, r8 } = await import('@/lib/core/preview');
+  for (const cash of [0, 0.0001, 0.5, 25, 50, 75, 100, 120, 999.99999999])
+    for (const price of [0.00001, 0.31, 10, 578.007])
+      for (const rate of [0, 0.001, 0.0025]) {
+        const qty = budgetUnits(cash, price, rate);
+        const gross = r8(qty * price);
+        assert.ok(r8(gross + r8(gross * rate)) <= cash && r8(qty * price * (1 + rate)) <= cash);
+      }
+  check(true, 'fee-inclusive fill and reserve caps across 108 cases');
+  const high = await post('/api/orders', { symbol: 'CHATGPT', side: 'buy', type: 'market', quoteQty: 1200 });
+  check(high.status === 400, 'refuse over-budget requests');
+  const stale = await post('/api/orders', { symbol: 'CHATGPT', side: 'buy', type: 'market', quoteQty: 25, reviewedFee: 1 });
+  check(stale.status === 409, 'review required after fee change');
   // ── Leaderboard & news ──────────────────────────────────────────────────
+  check((await call('/api/leaderboard')).data.rows.length === 0, 'private by default');
+  await post('/api/account/ranking', { alias: 'Demo_Trader' });
   const lb = (await call('/api/leaderboard')).data;
   check(lb.rows.length >= 1 && lb.updatedAt > 0, `leaderboard rows=${lb.rows.length}`);
+  check(lb.rows[0]?.name === 'Demo_Trader' && !('joined' in lb.rows[0]), 'alias only, no join timestamp');
+  await post('/api/account/ranking', { alias: '' });
+  check((await call('/api/leaderboard')).data.rows.length === 0, 'ranking removal');
   const news = await call('/api/news?limit=5');
   check(news.status === 200 && Array.isArray(news.data.items), 'news endpoint answers without the news file');
   await post('/api/auth/logout');

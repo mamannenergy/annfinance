@@ -4,13 +4,13 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "news": "tsx --tsconfig tsconfig.json scripts/jobs/news.ts",
+    "news": "node --import tsx scripts/jobs/news.ts",
     "build": "next build",
     "lint": "eslint src scripts",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --tsconfig tsconfig.json scripts/tests/core-test.ts",
-    "test:rules": "npx --yes firebase-tools@16 emulators:exec --only firestore --project demo-annfinance \"tsx --tsconfig tsconfig.json scripts/tests/rules-test.ts\"",
-    "jobs": "tsx --tsconfig tsconfig.json scripts/jobs/run.ts",
+    "test": "node --import tsx scripts/tests/core-test.ts",
+    "test:rules": "npx --yes firebase-tools@16 emulators:exec --only firestore --project demo-annfinance \"node --import tsx scripts/tests/rules-test.ts\"",
+    "jobs": "node --import tsx scripts/jobs/run.ts",
     "check-config": "node scripts/check-config.mjs"
   },
   "dependencies": {

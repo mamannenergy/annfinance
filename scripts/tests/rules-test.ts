@@ -12,18 +12,7 @@
  * (Starts the emulator through the Firebase CLI; needs Java 21 or newer.)
  */
 import { deleteApp, initializeApp, type FirebaseApp } from 'firebase/app';
-import {
-  collection,
-  connectFirestoreEmulator,
-  deleteDoc,
-  doc,
-  getDoc,
-  getDocs,
-  setDoc,
-  setLogLevel,
-  updateDoc,
-  type Firestore,
-} from 'firebase/firestore';
+import { collection, connectFirestoreEmulator, deleteDoc, doc, getDoc, getDocs, setDoc, setLogLevel, updateDoc, type Firestore } from 'firebase/firestore';
 import site from '@/config/site.json';
 import { FirebaseRepo } from '@/lib/backend/firebase-repo';
 import { newUserDoc } from '@/lib/backend/session';
@@ -203,6 +192,9 @@ async function main(): Promise<void> {
     const o = (await alice.repo.listUserOrders('alice', 50)).find((x) => x.id === fillId);
     check(o?.status === 'filled', `order is ${o?.status}`);
   });
+  await allowed('opt in with alias', () => alice.repo.patchUser('alice', { rankingAlias: 'Test_user' }));
+  await denied('invalid public alias', () => updateDoc(doc(alice.db, 'users', 'alice'), { rankingAlias: 'bad@example.com' }));
+  await allowed('opt out', () => alice.repo.patchUser('alice', { rankingAlias: '' }));
   await allowed('edit the watchlist', () => alice.repo.patchUser('alice', { watchlist: ['CHATGPT', 'GPT63'] }));
   await allowed('reset the demo account (cancels orders, restores £1,000)', async () => {
     await resetAccount('alice', 1000);
@@ -226,13 +218,27 @@ async function main(): Promise<void> {
   await denied('cannot change the market', () => setDoc(doc(alice.db, 'market', 'state'), { settings: { feeRate: 0 } }, { merge: true }));
   await denied('cannot write the leaderboard', () => setDoc(doc(alice.db, 'leaderboard', 'current'), { rows: [] }));
   await denied('cannot write the audit log', () => setDoc(doc(alice.db, 'audit', 'a_fake'), { id: 'a_fake' }));
-  const fakeTrade = { id: 't_fake', orderId: 'o_fake', userId: 'alice', symbol: SYM, side: 'buy', qty: 1, price: 10, gross: 10, fee: 0.01, ts: Date.now(), liquidity: 'taker' };
+  const fakeTrade = {
+    id: 't_fake',
+    orderId: 'o_fake',
+    userId: 'alice',
+    symbol: SYM,
+    side: 'buy',
+    qty: 1,
+    price: 10,
+    gross: 10,
+    fee: 0.01,
+    ts: Date.now(),
+    liquidity: 'taker',
+  };
   await denied('cannot record a trade without commission', () => setDoc(doc(alice.db, 'users', 'alice', 'trades', 't_fake'), { ...fakeTrade, fee: 0 }));
-  await denied('cannot record a trade whose total does not add up', () => setDoc(doc(alice.db, 'users', 'alice', 'trades', 't_fake'), { ...fakeTrade, gross: 1 }));
+  await denied('cannot record a trade whose total does not add up', () =>
+    setDoc(doc(alice.db, 'users', 'alice', 'trades', 't_fake'), { ...fakeTrade, gross: 1 }),
+  );
   await denied('cannot record a trade for someone else', () => setDoc(doc(alice.db, 'trades', 't_fake'), { ...fakeTrade, userId: 'bob' }));
   const fakeOrder = { id: 'o_fake', userId: 'bob', symbol: SYM, side: 'buy', type: 'market', qty: 1, status: 'open', createdAt: Date.now() };
   await denied('cannot place an order for someone else', () => setDoc(doc(alice.db, 'users', 'bob', 'orders', 'o_fake'), fakeOrder));
-  await denied("cannot add to the exchange copy for someone else", () => setDoc(doc(alice.db, 'openOrders', 'o_fake'), fakeOrder));
+  await denied('cannot add to the exchange copy for someone else', () => setDoc(doc(alice.db, 'openOrders', 'o_fake'), fakeOrder));
   const filled = (await alice.repo.listUserOrders('alice', 50)).find((o: OrderDoc) => o.status === 'filled');
   await denied('cannot reopen a filled order', async () => {
     check(!!filled, 'no filled order to test');
@@ -264,7 +270,9 @@ async function main(): Promise<void> {
   // The new commission applies to everyone straight away.
   setRepo(bob.repo);
   await getMarket(true);
-  await allowed('trade at the new 0.2% commission', async () => check((await placeOrder('bob', { symbol: SYM, side: 'buy', type: 'market', quoteQty: 20 })).filled, 'not filled'));
+  await allowed('trade at the new 0.2% commission', async () =>
+    check((await placeOrder('bob', { symbol: SYM, side: 'buy', type: 'market', quoteQty: 20 })).filled, 'not filled'),
+  );
   await denied('a trade charging the old 0.1% is refused', () =>
     setDoc(doc(bob.db, 'users', 'bob', 'trades', 't_old'), { ...fakeTrade, id: 't_old', userId: 'bob', fee: 0.01 }),
   );

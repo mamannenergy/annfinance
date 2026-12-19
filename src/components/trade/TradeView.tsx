@@ -1,8 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useMemo } from 'react';
-import { api } from '@/lib/client/api';
+import { useEffect, useMemo, useState } from 'react';
+import { Star, useClientValue, remember } from '../preferences';
 import { CATEGORY_LABEL } from '@/lib/catalog/types';
 import { releaseLabel } from '@/lib/market/assets';
 import { buildCandles, popularity } from '@/lib/market/engine';
@@ -11,8 +11,13 @@ import type { TradeDoc } from '@/lib/core/types';
 import { NewsList } from '../NewsList';
 import { useAuth } from '../providers/auth';
 import { useMarket, useTicker } from '../providers/market';
-import { useToast } from '../providers/toast';
-import { TradingChart, type ChartLine } from '../TradingChart';
+import { Sparkline } from '../ui';
+import type { ChartLine } from '../TradingChart';
+import dynamic from 'next/dynamic';
+const TradingChart = dynamic(() => import('../TradingChart').then((m) => m.TradingChart), {
+  ssr: false,
+  loading: () => <p className="p-4">Loading chart…</p>,
+});
 import { AssetIcon, Badge, Empty, LivePrice, Panel } from '../ui';
 import { AccountPanel, useHistory } from './AccountPanel';
 import { MarketSelector, OrderBook, RecentTrades } from './MarketPanels';
@@ -27,12 +32,26 @@ export function TradeView({ symbol }: { symbol: string }) {
   const lines = useMemo<ChartLine[]>(() => {
     const out: ChartLine[] = openOrders
       .filter((o) => o.symbol === symbol && o.price)
-      .map((o) => ({ price: o.price!, color: o.side === 'buy' ? '#0ecb81' : '#f6465d', title: `${o.side === 'buy' ? 'BUY' : 'SELL'} ${o.type === 'stop_limit' ? 'STOP-LMT' : 'LMT'}` }));
-    for (const al of user?.alerts ?? []) if (al.symbol === symbol && !al.triggeredAt) out.push({ price: al.price, color: '#f5b83d', title: `ALERT ${al.condition}` });
+      .map((o) => ({
+        price: o.price!,
+        color: o.side === 'buy' ? '#0ecb81' : '#f6465d',
+        title: `${o.side === 'buy' ? 'BUY' : 'SELL'} ${o.type === 'stop_limit' ? 'STOP-LMT' : 'LMT'}`,
+      }));
+    for (const al of user?.alerts ?? [])
+      if (al.symbol === symbol && !al.triggeredAt) out.push({ price: al.price, color: '#f5b83d', title: `ALERT ${al.condition}` });
     return out;
   }, [openOrders, user?.alerts, symbol]);
-  const markers = useMemo(() => trades.filter((t) => t.symbol === symbol).map((t) => ({ ts: t.ts, side: t.side, price: t.price, qty: t.qty })), [trades, symbol]);
+  const markers = useMemo(
+    () => trades.filter((t) => t.symbol === symbol).map((t) => ({ ts: t.ts, side: t.side, price: t.price, qty: t.qty })),
+    [trades, symbol],
+  );
 
+  const mode = useClientValue(() => new URLSearchParams(location.search).get('mode') || localStorage.getItem('ann.mode') || 'guided');
+  const [override, choose] = useState('');
+  const guided = (override || mode) !== 'pro';
+  useEffect(() => {
+    if (ready && a && !a.hidden) remember('last', symbol);
+  }, [ready, a, symbol]);
   if (!ready) return <div className="p-8 text-center text-sm text-sub">Loading market…</div>;
   if (!a || a.hidden) {
     return (
@@ -47,20 +66,45 @@ export function TradeView({ symbol }: { symbol: string }) {
   }
   return (
     <div className="mx-auto max-w-[1920px] space-y-1 p-1">
-      <AssetHeader symbol={symbol} />
-      <div className="grid grid-cols-1 gap-1 xl:grid-cols-[300px_minmax(0,1fr)_300px]">
-        <OrderBook symbol={symbol} className="order-2 xl:order-1 xl:h-[930px]" />
-        <div className="order-1 flex min-w-0 flex-col gap-1 xl:order-2">
-          <div className="h-[440px] overflow-hidden rounded-md border border-edge/60 md:h-[540px]">
-            <TradingChart symbol={symbol} lines={lines} markers={markers} />
-          </div>
-          <OrderForm symbol={symbol} />
-        </div>
-        <div className="order-3 flex flex-col gap-1 xl:h-[930px]">
-          <MarketSelector current={symbol} className="h-[460px] shrink-0" />
-          <RecentTrades symbol={symbol} className="h-[400px] xl:h-auto xl:flex-1" />
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-panel px-3 py-2">
+        <span className="text-xs text-gold">Simulation · Virtual funds only</span>
+        <div>
+          {['Guided', 'Pro'].map((label) => (
+            <button
+              key={label}
+              aria-pressed={guided === (label === 'Guided')}
+              onClick={() => {
+                choose(label.toLowerCase());
+                remember('mode', label.toLowerCase());
+              }}
+              className="rounded px-4 py-2 text-sm aria-pressed:bg-gold aria-pressed:text-black"
+            >
+              {label}
+            </button>
+          ))}
         </div>
       </div>
+      <AssetHeader symbol={symbol} />
+      {guided ? (
+        <div className="mx-auto grid max-w-5xl grid-cols-1 gap-3 py-2 md:grid-cols-2">
+          <OrderForm key={symbol} guided symbol={symbol} />
+          <GuidedChart symbol={symbol} />
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-1 xl:grid-cols-[300px_minmax(0,1fr)_300px]">
+          <div className="order-1 flex min-w-0 flex-col gap-1 xl:order-2">
+            <div className="h-[440px] overflow-hidden rounded-md border border-edge/60 md:h-[540px]">
+              <TradingChart symbol={symbol} lines={lines} markers={markers} />
+            </div>
+            <OrderForm symbol={symbol} />
+          </div>
+          <OrderBook symbol={symbol} className="order-2 xl:order-1 xl:h-[930px]" />
+          <div className="order-3 flex min-w-0 flex-col gap-1 xl:h-[930px]">
+            <MarketSelector current={symbol} className="h-[460px] shrink-0" />
+            <RecentTrades symbol={symbol} className="h-[400px] xl:h-auto xl:flex-1" />
+          </div>
+        </div>
+      )}
       <AccountPanel symbol={symbol} />
       <div className="grid grid-cols-1 gap-1 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Panel title={`${a.name} in the news`} bodyClass="max-h-[520px] overflow-y-auto">
@@ -72,22 +116,67 @@ export function TradeView({ symbol }: { symbol: string }) {
   );
 }
 
+function GuidedChart({ symbol }: { symbol: string }) {
+  const { stats, price, change24 } = useTicker(symbol);
+  const { assets } = useMarket();
+  const [second, compare] = useState('');
+  const other = useTicker(second);
+  return (
+    <section className="min-w-0 rounded-md border border-edge bg-panel p-4">
+      <h2 className="font-semibold">Last 7 days · {symbol}</h2>
+      {stats && (
+        <div className="my-3 overflow-hidden">
+          <Sparkline data={stats.spark} width={280} height={90} />
+        </div>
+      )}
+      <p className="text-sm">
+        £{fmtPrice(price)} · {fmtPct(change24)} over 24 hours
+      </p>
+      <label className="mt-4 block text-sm text-sub">
+        Compare daily change
+        <select className="mt-1 w-full rounded bg-raised p-2" value={second} onChange={(e) => compare(e.target.value)}>
+          <option value="">Choose another model</option>
+          {assets
+            .filter((a) => a.symbol !== symbol)
+            .map((a) => (
+              <option key={a.symbol} value={a.symbol}>
+                {a.name} · {a.symbol}
+              </option>
+            ))}
+        </select>
+      </label>
+      {second && (
+        <p className="mt-2 text-gold">
+          {second} · £{fmtPrice(other.price)} · {fmtPct(other.change24)}
+        </p>
+      )}
+      <details className="mt-3 text-sm leading-relaxed text-sub">
+        <summary className="cursor-pointer text-gold">How this price works</summary>Modelled popularity, supply, simulated fluctuations and exchange
+        adjustments shape the price. Headlines alone do not explain individual moves. The spread is the gap between the buy and sell prices. Larger orders
+        can move the simulated execution price.
+        {stats && (
+          <table className="mt-2 w-full">
+            <caption>24 hour range</caption>
+            <tbody>
+              <tr>
+                <th>Low</th>
+                <td>£{fmtPrice(stats.low24)}</td>
+              </tr>
+              <tr>
+                <th>High</th>
+                <td>£{fmtPrice(stats.high24)}</td>
+              </tr>
+            </tbody>
+          </table>
+        )}
+      </details>
+    </section>
+  );
+}
 function AssetHeader({ symbol }: { symbol: string }) {
   const { map } = useMarket();
-  const { user, setSession, openAuth } = useAuth();
-  const toast = useToast();
   const a = map.get(symbol)!;
   const { price, change24, stats } = useTicker(symbol);
-  const fav = user?.watchlist?.includes(symbol);
-  const toggleFav = async () => {
-    if (!user) return openAuth('login');
-    try {
-      const r = await api<{ watchlist: string[] }>('/api/account/watchlist', { body: { symbol, on: !fav } });
-      setSession({ ...user, watchlist: r.watchlist });
-    } catch (e) {
-      toast({ kind: 'error', title: 'Could not update watchlist', desc: e instanceof Error ? e.message : undefined });
-    }
-  };
   const up = !isDown(change24);
   const pop = stats?.pop ?? NaN;
   return (
@@ -100,9 +189,7 @@ function AssetHeader({ symbol }: { symbol: string }) {
               {a.symbol}
               <span className="text-sub">/GBP</span>
             </h1>
-            <button onClick={toggleFav} className={clsx('text-lg leading-none', fav ? 'text-gold' : 'text-faint hover:text-sub')} aria-label={fav ? 'Remove from watchlist' : 'Add to watchlist'} title="Watchlist">
-              ★
-            </button>
+            <Star symbol={symbol} />
           </div>
           <div className="text-xs text-sub">
             {a.name} · {a.org}
@@ -186,7 +273,10 @@ function AssetAbout({ symbol }: { symbol: string }) {
         <Fact k="Status" v={a.retired ? `Retired ${releaseLabel(a.retired)}` : a.halted ? 'Trading halted' : 'Active'} />
         <Fact k="All-time high" v={`£${fmtPrice(facts.ath.p)} (${new Date(facts.ath.t).getUTCFullYear()})`} />
         <Fact k="All-time low" v={`£${fmtPrice(facts.atl.p)} (${new Date(facts.atl.t).getUTCFullYear()})`} />
-        <Fact k="Peak popularity" v={`${facts.peak.v.toFixed(1)} (${new Date(facts.peak.t).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })})`} />
+        <Fact
+          k="Peak popularity"
+          v={`${facts.peak.v.toFixed(1)} (${new Date(facts.peak.t).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })})`}
+        />
         <Fact k="Circulating supply" v={`${fmtCompact(a.supply, false)} ${a.symbol}`} />
       </dl>
       {family.length > 1 ? (
@@ -194,7 +284,11 @@ function AssetAbout({ symbol }: { symbol: string }) {
           <div className="mb-1 text-xs font-semibold text-sub">Model family</div>
           <div className="flex flex-wrap gap-1">
             {family.map((f) => (
-              <Link key={f.symbol} href={`/trade/${f.symbol}`} className={clsx('rounded px-2 py-0.5 text-[11px]', f.symbol === a.symbol ? 'bg-gold/20 text-gold' : 'bg-hover text-ink hover:text-gold')}>
+              <Link
+                key={f.symbol}
+                href={`/trade/${f.symbol}`}
+                className={clsx('rounded px-2 py-0.5 text-[11px]', f.symbol === a.symbol ? 'bg-gold/20 text-gold' : 'bg-hover text-ink hover:text-gold')}
+              >
                 {f.name}
               </Link>
             ))}
@@ -217,7 +311,8 @@ function AssetAbout({ symbol }: { symbol: string }) {
         )}
       </div>
       <p className="mt-4 text-[11px] leading-relaxed text-faint">
-        Price is driven by the AI Popularity Index — a model of public attention to {a.name} since its release — plus market noise. It is not a real security.
+        Price is driven by the AI Popularity Index — a model of public attention to {a.name} since its release — plus market noise. It is not a real
+        security.
       </p>
     </Panel>
   );

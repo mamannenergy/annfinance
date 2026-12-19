@@ -13,6 +13,7 @@ export function NewsTerminal() {
   const { data, loading, error } = useNews({ limit: 300 }, 3 * 60_000);
   const { map } = useMarket();
   const [cat, setCat] = useState<NewsCategory | 'all'>('all');
+  const [limit, more] = useState(30);
   const [q, setQ] = useState('');
   const [source, setSource] = useState('all');
   const [mood, setMood] = useState<'all' | 'bull' | 'bear'>('all');
@@ -65,10 +66,21 @@ export function NewsTerminal() {
           <h1 className="text-2xl font-bold">AI news terminal</h1>
           <p className="mt-1 text-sm text-sub">
             Live headlines from Google News, top journals, AI labs and arXiv, tagged to tickers and scored for sentiment.
-            {data?.fetchedAt && now ? <span className="text-faint"> Updated {timeAgo(data.fetchedAt, now)}.</span> : null}
+            {data?.fetchedAt && now ? (
+              <span className="text-faint">
+                {' '}
+                Updated {timeAgo(data.fetchedAt, now)}. {now - data.fetchedAt > 7200000 ? 'Feed may be out of date.' : ''}
+              </span>
+            ) : null}
           </p>
         </div>
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search headlines" className="w-72 rounded border border-edge bg-panel px-3 py-2 text-sm outline-none focus:border-gold" />
+        <input
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          aria-label="Search headlines"
+          placeholder="Search headlines"
+          className="w-72 rounded border border-edge bg-panel px-3 py-2 text-sm outline-none focus:border-gold"
+        />
       </div>
       <div className="grid gap-3 lg:grid-cols-[220px_minmax(0,1fr)_300px]">
         <aside className="space-y-3">
@@ -76,9 +88,15 @@ export function NewsTerminal() {
             <ul className="py-1">
               {NEWS_CATEGORIES.map((c) => (
                 <li key={c.id}>
-                  <button onClick={() => setCat(c.id)} className={clsx('flex w-full items-center justify-between px-3 py-1.5 text-sm', cat === c.id ? 'bg-hover text-gold' : 'text-ink hover:bg-raised')}>
+                  <button
+                    onClick={() => setCat(c.id)}
+                    className={clsx(
+                      'flex w-full items-center justify-between px-3 py-1.5 text-sm',
+                      cat === c.id ? 'bg-hover text-gold' : 'text-ink hover:bg-raised',
+                    )}
+                  >
                     <span>{c.label}</span>
-                    <span className="text-xs text-faint">{c.id === 'all' ? items.length : catCounts.get(c.id) ?? 0}</span>
+                    <span className="text-xs text-faint">{c.id === 'all' ? items.length : (catCounts.get(c.id) ?? 0)}</span>
                   </button>
                 </li>
               ))}
@@ -87,7 +105,11 @@ export function NewsTerminal() {
           <Panel title="Sentiment">
             <div className="flex gap-1 p-2">
               {(['all', 'bull', 'bear'] as const).map((m) => (
-                <button key={m} onClick={() => setMood(m)} className={clsx('flex-1 rounded py-1 text-xs', mood === m ? 'bg-hover text-ink' : 'text-sub hover:text-ink')}>
+                <button
+                  key={m}
+                  onClick={() => setMood(m)}
+                  className={clsx('flex-1 rounded py-1 text-xs', mood === m ? 'bg-hover text-ink' : 'text-sub hover:text-ink')}
+                >
                   {m === 'all' ? 'All' : m === 'bull' ? 'Bullish' : 'Bearish'}
                 </button>
               ))}
@@ -96,13 +118,19 @@ export function NewsTerminal() {
           <Panel title="Sources" bodyClass="max-h-[340px] overflow-y-auto">
             <ul className="py-1 text-sm">
               <li>
-                <button onClick={() => setSource('all')} className={clsx('w-full px-3 py-1 text-left', source === 'all' ? 'text-gold' : 'text-ink hover:bg-raised')}>
+                <button
+                  onClick={() => setSource('all')}
+                  className={clsx('w-full px-3 py-1 text-left', source === 'all' ? 'text-gold' : 'text-ink hover:bg-raised')}
+                >
                   All sources
                 </button>
               </li>
               {sources.map(([s, n]) => (
                 <li key={s}>
-                  <button onClick={() => setSource(s)} className={clsx('flex w-full justify-between px-3 py-1 text-left', source === s ? 'text-gold' : 'text-ink hover:bg-raised')}>
+                  <button
+                    onClick={() => setSource(s)}
+                    className={clsx('flex w-full justify-between px-3 py-1 text-left', source === s ? 'text-gold' : 'text-ink hover:bg-raised')}
+                  >
                     <span className="truncate">{s}</span>
                     <span className="text-xs text-faint">{n}</span>
                   </button>
@@ -131,7 +159,16 @@ export function NewsTerminal() {
           ) : error ? (
             <Empty>News is unavailable right now ({error}).</Empty>
           ) : filtered.length ? (
-            filtered.slice(0, 200).map((it) => <NewsCard key={it.id} item={it} now={now} />)
+            <>
+              {filtered.slice(0, limit).map((it) => (
+                <NewsCard key={it.id} item={it} now={now} />
+              ))}
+              {filtered.length > limit && (
+                <button className="p-4 text-gold" onClick={() => more(limit + 30)}>
+                  Load more stories
+                </button>
+              )}
+            </>
           ) : (
             <Empty>
               {items.length

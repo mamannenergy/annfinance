@@ -7,7 +7,12 @@ const line = rules.split('\n').find((l) => l.includes('// ADMIN EMAILS'));
 const inRules = [...(line?.matchAll(/'([^']+)'/g) ?? [])].map((m) => m[1].toLowerCase()).sort();
 const inSite = (site.adminEmails ?? []).map((e) => e.toLowerCase()).sort();
 if (JSON.stringify(inRules) !== JSON.stringify(inSite)) {
-  console.error(`Admin e-mails differ.\n  firestore.rules:      ${inRules.join(', ') || '(none)'}\n  src/config/site.json: ${inSite.join(', ') || '(none)'}`);
+  console.error(
+    `Admin e-mails differ.\n  firestore.rules:      ${inRules.join(', ') || '(none)'}\n  src/config/site.json: ${inSite.join(', ') || '(none)'}`,
+  );
   process.exit(1);
 }
-console.log(`Admin e-mails match: ${inSite.join(', ')}`);
+if (process.env.NEXT_PUBLIC_DATA_MODE === 'local') throw Error('Local data mode cannot be published.');
+const fb = process.env.NEXT_PUBLIC_FIREBASE_CONFIG ? JSON.parse(process.env.NEXT_PUBLIC_FIREBASE_CONFIG) : site.firebase;
+if (!fb?.projectId || !fb.apiKey || !fb.appId || !fb.authDomain || !inSite.length) throw Error('Incomplete production configuration.');
+console.log('Production configuration validated.');

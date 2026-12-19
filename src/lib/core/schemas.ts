@@ -40,6 +40,8 @@ export const OrderSchema = z.object({
   type: z.enum(['market', 'limit', 'stop_limit']),
   qty: positive.optional(),
   quoteQty: positive.optional(),
+  reviewedMid: positive.optional(),
+  reviewedFee: z.number().nonnegative().optional(),
   price: positive.optional(),
   stopPrice: positive.optional(),
 });
@@ -64,7 +66,11 @@ export const AdjustmentSchema = z.discriminatedUnion('kind', [
     kind: z.literal('glide'),
     symbol: symbolSchema,
     targetPrice: positive,
-    durationMinutes: z.number().int().min(1).max(60 * 24 * 90),
+    durationMinutes: z
+      .number()
+      .int()
+      .min(1)
+      .max(60 * 24 * 90),
     note: z.string().max(300).optional(),
     publicNote: z.string().max(300).optional(),
   }),
@@ -81,13 +87,31 @@ export const AdjustmentSchema = z.discriminatedUnion('kind', [
     kind: z.literal('volatility'),
     symbol: symbolSchema,
     multiplier: z.number().min(0).max(10),
-    durationMinutes: z.number().int().min(1).max(60 * 24 * 365).optional(),
+    durationMinutes: z
+      .number()
+      .int()
+      .min(1)
+      .max(60 * 24 * 365)
+      .optional(),
     note: z.string().max(300).optional(),
     publicNote: z.string().max(300).optional(),
   }),
 ]);
 
-export const categorySchema = z.enum(['llm', 'image', 'video', 'audio', 'code', 'agent', 'assistant', 'science', 'robotics', 'framework', 'research', 'legacy']);
+export const categorySchema = z.enum([
+  'llm',
+  'image',
+  'video',
+  'audio',
+  'code',
+  'agent',
+  'assistant',
+  'science',
+  'robotics',
+  'framework',
+  'research',
+  'legacy',
+]);
 
 export const AssetPatchSchema = z.object({
   symbol: symbolSchema,
@@ -105,7 +129,11 @@ export const AssetPatchSchema = z.object({
 });
 
 export const ListingSchema = z.object({
-  symbol: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{2,10}$/, 'Symbol must be 2–10 letters or digits'),
+  symbol: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z0-9]{2,10}$/, 'Symbol must be 2–10 letters or digits'),
   name: z.string().trim().min(1).max(60),
   org: z.string().trim().min(1).max(80),
   released: z.string().regex(/^\d{4}(-\d{2}(-\d{2})?)?$/, 'Use YYYY, YYYY-MM or YYYY-MM-DD'),
@@ -124,9 +152,7 @@ export const SettingsSchema = z.object({
   minOrderGBP: z.number().min(0.01).max(10_000).optional(),
   tradingHalted: z.boolean().optional(),
   newsImpact: z.boolean().optional(),
-  announcement: z
-    .object({ text: z.string().max(400), level: z.enum(['info', 'warn']), active: z.boolean() })
-    .optional(),
+  announcement: z.object({ text: z.string().max(400), level: z.enum(['info', 'warn']), active: z.boolean() }).optional(),
   disabledNewsSources: z.array(z.string().max(40)).max(100).optional(),
 });
 

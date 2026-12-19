@@ -154,6 +154,7 @@ export class FirebaseRepo implements Repo {
 
   async getMarketState(): Promise<MarketState> {
     const snap = await getDoc(doc(this.db, 'market', 'state'));
+    if (snap.metadata.fromCache) throw new Error('Market state is offline');
     return normaliseMarket(snap.exists() ? snap.data() : undefined);
   }
 
@@ -175,7 +176,11 @@ export class FirebaseRepo implements Repo {
   watchMarket(cb: (s: MarketState) => void, onError?: (e: Error) => void): () => void {
     return onSnapshot(
       doc(this.db, 'market', 'state'),
-      (snap) => cb(normaliseMarket(snap.exists() ? snap.data() : undefined)),
+      { includeMetadataChanges: true },
+      (snap) => {
+        if (snap.metadata.fromCache) onError?.(new Error('Waiting for current data'));
+        else cb(normaliseMarket(snap.exists() ? snap.data() : undefined));
+      },
       (e) => onError?.(e),
     );
   }
@@ -207,10 +212,7 @@ export class FirebaseRepo implements Repo {
     for (let i = 0; i < users.length; i += 10) {
       const parts = await Promise.all(
         users.slice(i, i + 10).map(async (u) => {
-          const [o, t] = await Promise.all([
-            getDocs(collection(this.db, 'users', u.id, 'orders')),
-            getDocs(collection(this.db, 'users', u.id, 'trades')),
-          ]);
+          const [o, t] = await Promise.all([getDocs(collection(this.db, 'users', u.id, 'orders')), getDocs(collection(this.db, 'users', u.id, 'trades'))]);
           return { o: o.docs.map((d) => d.data() as OrderDoc), t: t.docs.map((d) => d.data() as TradeDoc) };
         }),
       );

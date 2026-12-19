@@ -60,9 +60,18 @@ export function NewsCard({ item, compact, now }: { item: NewsItem; compact?: boo
   const fresh = now > 0 && now - item.publishedAt < 3_600_000;
   return (
     <article className={clsx('group flex gap-3 border-b border-edge/50 px-3 py-3 last:border-b-0 hover:bg-raised/60', compact && 'py-2.5')}>
-      {!compact && item.image ? (
+      {!compact && item.image?.startsWith('https://') ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={item.image} alt="" loading="lazy" referrerPolicy="no-referrer" className="hidden h-16 w-24 shrink-0 rounded object-cover sm:block" />
+        <img
+          src={item.image}
+          onError={(e) => {
+            e.currentTarget.style.display = 'none';
+          }}
+          alt=""
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          className="hidden h-16 w-24 shrink-0 rounded object-cover sm:block"
+        />
       ) : null}
       <div className="min-w-0 flex-1">
         <div className="mb-1 flex flex-wrap items-center gap-1.5 text-[11px] text-sub">
@@ -72,7 +81,12 @@ export function NewsCard({ item, compact, now }: { item: NewsItem; compact?: boo
           <time dateTime={new Date(item.publishedAt).toISOString()}>{now ? timeAgo(item.publishedAt, now) : ''}</time>
           <SentimentBadge value={item.sentiment} />
         </div>
-        <a href={item.link} target="_blank" rel="noopener noreferrer nofollow" className={clsx('block font-medium leading-snug text-ink group-hover:text-gold', compact ? 'text-[13px]' : 'text-sm')}>
+        <a
+          href={item.link}
+          target="_blank"
+          rel="noopener noreferrer nofollow"
+          className={clsx('block font-medium leading-snug text-ink group-hover:text-gold', compact ? 'text-[13px]' : 'text-sm')}
+        >
           {item.title}
         </a>
         {!compact && item.summary ? <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-sub">{item.summary}</p> : null}
@@ -90,7 +104,17 @@ export function NewsCard({ item, compact, now }: { item: NewsItem; compact?: boo
   );
 }
 
-export function NewsList({ params, compact, limit, emptyHint }: { params: Record<string, string | number | undefined>; compact?: boolean; limit?: number; emptyHint?: string }) {
+export function NewsList({
+  params,
+  compact,
+  limit,
+  emptyHint,
+}: {
+  params: Record<string, string | number | undefined>;
+  compact?: boolean;
+  limit?: number;
+  emptyHint?: string;
+}) {
   const { data, loading, error } = useNews({ ...params, limit: limit ?? params.limit });
   const now = useClock();
   if (loading && !data) {
@@ -104,7 +128,13 @@ export function NewsList({ params, compact, limit, emptyHint }: { params: Record
   const items = data?.items ?? [];
   if (!items.length) {
     const feedsOk = data?.feeds.filter((f) => f.ok).length ?? 0;
-    return <Empty>{feedsOk === 0 && data?.feeds.length ? 'News sources could not be reached at the last update. They will appear after the next hourly refresh.' : emptyHint ?? 'No stories yet.'}</Empty>;
+    return (
+      <Empty>
+        {feedsOk === 0 && data?.feeds.length
+          ? 'News sources could not be reached at the last update. They will appear after the next hourly refresh.'
+          : (emptyHint ?? 'No stories yet.')}
+      </Empty>
+    );
   }
   return (
     <div>

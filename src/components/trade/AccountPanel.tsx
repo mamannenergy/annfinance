@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { useStoredJSON } from '@/hooks/useClientState';
 import { api } from '@/lib/client/api';
 import { priceAt } from '@/lib/market/engine';
 import { clsx, fmtDateTime, fmtGBP, fmtPct, fmtPrice, fmtQty } from '@/lib/market/format';
@@ -91,7 +92,18 @@ export function AccountPanel({ symbol, className }: { symbol?: string; className
       ) : (
         <div className="max-h-[360px] overflow-auto">
           {tab === 'open' ? (
-            <OrdersTable rows={f(openOrders)} open onCancel={cancel} extra={f(openOrders).length > 1 ? <Button variant="ghost" className="px-2 py-1 text-xs" onClick={cancelAll}>Cancel all</Button> : null} />
+            <OrdersTable
+              rows={f(openOrders)}
+              open
+              onCancel={cancel}
+              extra={
+                f(openOrders).length > 1 ? (
+                  <Button variant="ghost" className="px-2 py-1 text-xs" onClick={cancelAll}>
+                    Cancel all
+                  </Button>
+                ) : null
+              }
+            />
           ) : tab === 'history' ? (
             <OrdersTable rows={f(orders)} />
           ) : tab === 'trades' ? (
@@ -142,15 +154,26 @@ function OrdersTable({ rows, open, onCancel, extra }: { rows: OrderDoc[]; open?:
             <td className={clsx(td, o.side === 'buy' ? 'text-up' : 'text-down')}>{o.side === 'buy' ? 'Buy' : 'Sell'}</td>
             <td className={`${td} num`}>{o.price ? fmtPrice(o.price) : 'Market'}</td>
             {open ? (
-              <td className={`${td} num text-sub`}>{o.stopPrice ? `${o.side === 'buy' ? '≥' : '≤'} ${fmtPrice(o.stopPrice)}${o.triggered ? ' ✓' : ''}` : '—'}</td>
+              <td className={`${td} num text-sub`}>
+                {o.stopPrice ? `${o.side === 'buy' ? '≥' : '≤'} ${fmtPrice(o.stopPrice)}${o.triggered ? ' ✓' : ''}` : '—'}
+              </td>
             ) : (
               <td className={`${td} num`}>{o.avgPrice ? fmtPrice(o.avgPrice) : '—'}</td>
             )}
             <td className={`${td} num`}>{fmtQty(o.qty)}</td>
             <td className={`${td} num`}>{fmtGBP(o.qty * (o.avgPrice ?? o.price ?? 0))}</td>
-            <td className={`${td} num text-sub`}>{open ? (o.side === 'buy' ? fmtGBP(o.reservedCash ?? 0) : `${fmtQty(o.qty)} ${o.symbol}`) : o.fee !== undefined ? fmtGBP(o.fee, 4) : '—'}</td>
+            <td className={`${td} num text-sub`}>
+              {open ? (o.side === 'buy' ? fmtGBP(o.reservedCash ?? 0) : `${fmtQty(o.qty)} ${o.symbol}`) : o.fee !== undefined ? fmtGBP(o.fee, 4) : '—'}
+            </td>
             <td className={td}>
-              <span className={clsx('capitalize', o.status === 'filled' ? 'text-up' : o.status === 'cancelled' ? 'text-sub' : o.status === 'open' ? 'text-gold' : 'text-down')}>{o.status}</span>
+              <span
+                className={clsx(
+                  'capitalize',
+                  o.status === 'filled' ? 'text-up' : o.status === 'cancelled' ? 'text-sub' : o.status === 'open' ? 'text-gold' : 'text-down',
+                )}
+              >
+                {o.status}
+              </span>
               {o.cancelReason && o.status === 'cancelled' ? <span className="ml-1 text-[10px] text-faint">({o.cancelReason})</span> : null}
             </td>
             <td className={`${td} text-right`}>
@@ -269,6 +292,7 @@ function AlertsTable({ symbol, alerts }: { symbol?: string; alerts: PriceAlert[]
   const { map, adj } = useMarket();
   const now = useNow();
   const toast = useToast();
+  const [prefs, save] = useStoredJSON('ann.alerts', { desktop: false, quiet: true });
   const [cond, setCond] = useState<'above' | 'below'>('above');
   const [price, setPrice] = useState('');
   const a = symbol ? map.get(symbol) : undefined;
@@ -281,7 +305,7 @@ function AlertsTable({ symbol, alerts }: { symbol?: string; alerts: PriceAlert[]
       const r = await api<{ alerts: PriceAlert[] }>('/api/account/alerts', { body: { action: 'add', symbol, condition: cond, price: p } });
       setSession({ ...user, alerts: r.alerts });
       setPrice('');
-      if (typeof Notification !== 'undefined' && Notification.permission === 'default') void Notification.requestPermission();
+
       toast({ kind: 'success', title: 'Alert created', desc: `${symbol} ${cond} £${fmtPrice(p)}` });
     } catch (e) {
       toast({ kind: 'error', title: 'Could not create alert', desc: e instanceof Error ? e.message : undefined });
@@ -297,16 +321,46 @@ function AlertsTable({ symbol, alerts }: { symbol?: string; alerts: PriceAlert[]
       {symbol ? (
         <div className="flex flex-wrap items-center gap-2 border-b border-edge/40 px-3 py-2 text-xs">
           <span className="text-sub">Alert me when {symbol} is</span>
-          <select value={cond} onChange={(e) => setCond(e.target.value as 'above' | 'below')} className="rounded border border-edge bg-base px-2 py-1">
+          <select
+            aria-label="Alert direction"
+            value={cond}
+            onChange={(e) => setCond(e.target.value as 'above' | 'below')}
+            className="rounded border border-edge bg-base px-2 py-1"
+          >
             <option value="above">above</option>
             <option value="below">below</option>
           </select>
-          <input value={price} onChange={(e) => setPrice(e.target.value)} placeholder={Number.isFinite(cur) ? fmtPrice(cur) : 'price'} className="num w-28 rounded border border-edge bg-base px-2 py-1 outline-none focus:border-gold" />
+          <input
+            aria-label="Alert price"
+            value={price}
+            onChange={(e) => setPrice(e.target.value)}
+            placeholder={Number.isFinite(cur) ? fmtPrice(cur) : 'price'}
+            className="num w-28 rounded border border-edge bg-base px-2 py-1 outline-none focus:border-gold"
+          />
           <Button className="px-3 py-1 text-xs" onClick={add}>
             Add alert
           </Button>
         </div>
       ) : null}
+      <div className="flex flex-wrap items-center gap-3 p-3 text-xs">
+        <label>
+          <input
+            type="checkbox"
+            checked={prefs.desktop}
+            onChange={async (e) => {
+              if (!e.target.checked) return save({ ...prefs, desktop: false });
+              if (typeof Notification !== 'undefined' && (await Notification.requestPermission()) === 'granted') save({ ...prefs, desktop: true });
+              else toast({ kind: 'info', title: 'Browser notifications unavailable. In-app alerts remain active.' });
+            }}
+          />{' '}
+          Desktop price alerts on this device
+        </label>
+        <label>
+          <input type="checkbox" checked={prefs.quiet} onChange={(e) => save({ ...prefs, quiet: e.target.checked })} /> Quiet from 22:00 to 08:00 local
+          time
+        </label>
+        <span>At most one desktop alert per minute while open.</span>
+      </div>
       {!alerts.length ? (
         <Empty>No price alerts. Alerts trigger while the site is open in your browser.</Empty>
       ) : (
@@ -322,7 +376,9 @@ function AlertsTable({ symbol, alerts }: { symbol?: string; alerts: PriceAlert[]
                 <td className={`${td} text-sub`}>
                   {al.condition} £{fmtPrice(al.price)}
                 </td>
-                <td className={td}>{al.triggeredAt ? <span className="text-up">Triggered {fmtDateTime(al.triggeredAt)}</span> : <span className="text-gold">Active</span>}</td>
+                <td className={td}>
+                  {al.triggeredAt ? <span className="text-up">Triggered {fmtDateTime(al.triggeredAt)}</span> : <span className="text-gold">Active</span>}
+                </td>
                 <td className={`${td} text-right`}>
                   <button onClick={() => remove(al.id)} className="text-sub hover:text-down">
                     Remove

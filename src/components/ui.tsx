@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useId, useEffect, useRef, useState } from 'react';
 import { CATEGORY_LABEL, type Category } from '@/lib/catalog/types';
 import { clsx, fmtPct, fmtPrice, isDown } from '@/lib/market/format';
 import { hashString } from '@/lib/market/noise';
@@ -58,7 +58,12 @@ export function Change({ value, className, dp = 2 }: { value: number | undefined
 export function ChangePill({ value }: { value: number | undefined }) {
   const v = value ?? NaN;
   return (
-    <span className={clsx('num inline-block min-w-[72px] rounded px-2 py-1 text-center text-xs font-semibold text-white', !Number.isFinite(v) ? 'bg-hover' : isDown(v) ? 'bg-down' : 'bg-up')}>
+    <span
+      className={clsx(
+        'num inline-block min-w-[72px] rounded px-2 py-1 text-center text-xs font-semibold text-black',
+        !Number.isFinite(v) ? 'bg-hover' : isDown(v) ? 'bg-down' : 'bg-up',
+      )}
+    >
       {fmtPct(v)}
     </span>
   );
@@ -103,7 +108,15 @@ export function Sparkline({ data, width = 120, height = 36, positive }: { data: 
   );
 }
 
-export function Badge({ children, tone = 'default', className }: { children: React.ReactNode; tone?: 'default' | 'gold' | 'up' | 'down' | 'blue'; className?: string }) {
+export function Badge({
+  children,
+  tone = 'default',
+  className,
+}: {
+  children: React.ReactNode;
+  tone?: 'default' | 'gold' | 'up' | 'down' | 'blue';
+  className?: string;
+}) {
   const tones = {
     default: 'bg-hover text-sub',
     gold: 'bg-gold/15 text-gold',
@@ -111,7 +124,11 @@ export function Badge({ children, tone = 'default', className }: { children: Rea
     down: 'bg-down/15 text-down',
     blue: 'bg-tv/20 text-[#7ea2ff]',
   } as const;
-  return <span className={clsx('inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide', tones[tone], className)}>{children}</span>;
+  return (
+    <span className={clsx('inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide', tones[tone], className)}>
+      {children}
+    </span>
+  );
 }
 
 export function CategoryBadge({ category }: { category: Category }) {
@@ -119,7 +136,9 @@ export function CategoryBadge({ category }: { category: Category }) {
 }
 
 export function Spinner({ className }: { className?: string }) {
-  return <span className={clsx('inline-block h-4 w-4 animate-spin rounded-full border-2 border-sub border-t-transparent', className)} aria-label="Loading" />;
+  return (
+    <span className={clsx('inline-block h-4 w-4 animate-spin rounded-full border-2 border-sub border-t-transparent', className)} aria-label="Loading" />
+  );
 }
 
 export function Button({
@@ -130,8 +149,8 @@ export function Button({
 }: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'gold' | 'up' | 'down' | 'ghost' | 'outline' | 'blue' }) {
   const v = {
     gold: 'bg-gold text-black hover:brightness-110',
-    up: 'bg-up text-white hover:brightness-110',
-    down: 'bg-down text-white hover:brightness-110',
+    up: 'bg-up text-black hover:brightness-110',
+    down: 'bg-down text-black hover:brightness-110',
     ghost: 'text-sub hover:text-ink hover:bg-hover',
     outline: 'border border-edge text-ink hover:border-sub',
     blue: 'bg-tv text-white hover:brightness-110',
@@ -139,16 +158,32 @@ export function Button({
   return (
     <button
       {...rest}
-      className={clsx('inline-flex items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50', v[variant], className)}
+      className={clsx(
+        'inline-flex items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50',
+        v[variant],
+        className,
+      )}
     >
       {children}
     </button>
   );
 }
 
-export function Panel({ title, right, children, className, bodyClass }: { title?: React.ReactNode; right?: React.ReactNode; children: React.ReactNode; className?: string; bodyClass?: string }) {
+export function Panel({
+  title,
+  right,
+  children,
+  className,
+  bodyClass,
+}: {
+  title?: React.ReactNode;
+  right?: React.ReactNode;
+  children: React.ReactNode;
+  className?: string;
+  bodyClass?: string;
+}) {
   return (
-    <section className={clsx('flex min-h-0 flex-col rounded-md border border-edge/60 bg-panel', className)}>
+    <section className={clsx('flex min-h-0 min-w-0 flex-col rounded-md border border-edge/60 bg-panel', className)}>
       {title !== undefined || right ? (
         <header className="flex items-center justify-between gap-2 border-b border-edge/60 px-3 py-2">
           <h2 className="text-sm font-semibold text-ink">{title}</h2>
@@ -160,7 +195,19 @@ export function Panel({ title, right, children, className, bodyClass }: { title?
   );
 }
 
-export function Tabs<T extends string>({ tabs, value, onChange, className, size = 'md' }: { tabs: { id: T; label: React.ReactNode }[]; value: T; onChange: (v: T) => void; className?: string; size?: 'sm' | 'md' }) {
+export function Tabs<T extends string>({
+  tabs,
+  value,
+  onChange,
+  className,
+  size = 'md',
+}: {
+  tabs: { id: T; label: React.ReactNode }[];
+  value: T;
+  onChange: (v: T) => void;
+  className?: string;
+  size?: 'sm' | 'md';
+}) {
   return (
     <div role="tablist" className={clsx('flex items-center gap-1 overflow-x-auto', className)}>
       {tabs.map((t) => (
@@ -192,26 +239,58 @@ export function Stat({ label, value, sub, className }: { label: React.ReactNode;
   );
 }
 
-export function Modal({ open, onClose, title, children, wide }: { open: boolean; onClose: () => void; title: React.ReactNode; children: React.ReactNode; wide?: boolean }) {
+export function Modal({
+  open,
+  onClose,
+  title,
+  children,
+  wide,
+}: {
+  open: boolean;
+  onClose: () => void;
+  title: React.ReactNode;
+  children: React.ReactNode;
+  wide?: boolean;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const id = useId();
   useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+    const el = ref.current;
+    if (!open || !el) return;
+    const prev = document.activeElement;
+    el.showModal();
+    el.querySelector('input')?.focus();
+    return () => {
+      el.close();
+      if (prev instanceof HTMLElement && prev.isConnected) prev.focus();
+    };
+  }, [open]);
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-[90] flex items-start justify-center overflow-y-auto bg-black/70 p-4 pt-[8vh] backdrop-blur-sm" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-modal="true" className={clsx('w-full rounded-lg border border-edge bg-raised shadow-2xl', wide ? 'max-w-3xl' : 'max-w-md')}>
+    <dialog
+      ref={ref}
+      aria-labelledby={id}
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className={clsx('w-[94vw] rounded-lg border border-edge bg-raised shadow-2xl', wide ? 'max-w-3xl' : 'max-w-md')}
+    >
+      <div>
         <div className="flex items-center justify-between border-b border-edge px-5 py-3">
-          <h2 className="text-base font-semibold">{title}</h2>
+          <h2 id={id} className="text-base font-semibold">
+            {title}
+          </h2>
           <button onClick={onClose} className="rounded p-1 text-sub hover:bg-hover hover:text-ink" aria-label="Close">
             ✕
           </button>
         </div>
         <div className="p-5">{children}</div>
       </div>
-    </div>
+    </dialog>
   );
 }
 

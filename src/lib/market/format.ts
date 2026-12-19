@@ -49,7 +49,11 @@ export function fmtCompact(n: number | undefined | null, currency = true): strin
   ];
   const prefix = currency ? '£' : '';
   for (const [v, s] of units) {
-    if (abs >= v) return `${n < 0 ? '-' : ''}${prefix}${(abs / v).toFixed(abs / v >= 100 ? 0 : 2)}${s}`;
+    // Three significant figures: £273B, £50.0B, £8.87B.
+    if (abs >= v) {
+      const x = abs / v;
+      return `${n < 0 ? '-' : ''}${prefix}${x.toFixed(x >= 99.95 ? 0 : x >= 9.995 ? 1 : 2)}${s}`;
+    }
   }
   return `${n < 0 ? '-' : ''}${prefix}${abs.toFixed(2)}`;
 }

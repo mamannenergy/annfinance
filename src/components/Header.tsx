@@ -12,7 +12,7 @@ import { Button } from './ui';
 
 const NAV = [
   { href: '/markets', label: 'Markets' },
-  { href: '/trade/CHATGPT', label: 'Trade', match: '/trade' },
+  { href: '/trade/', label: 'Trade', match: '/trade' },
   { href: '/news', label: 'News' },
   { href: '/models', label: 'AI Models' },
   { href: '/portfolio', label: 'Portfolio' },
@@ -65,8 +65,15 @@ function UserMenu() {
   };
   return (
     <div className="relative" ref={ref}>
-      <button onClick={() => setOpen((o) => !o)} className="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-hover" aria-haspopup="menu" aria-expanded={open}>
-        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-gold/20 text-xs font-bold text-gold">{user.name.slice(0, 1).toUpperCase()}</span>
+      <button
+        onClick={() => setOpen((o) => !o)}
+        className="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-hover"
+        aria-haspopup="menu"
+        aria-expanded={open}
+      >
+        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-gold/20 text-xs font-bold text-gold">
+          {user.name.slice(0, 1).toUpperCase()}
+        </span>
         <span className="hidden text-sm text-ink lg:inline">{user.name}</span>
       </button>
       {open ? (
@@ -108,14 +115,20 @@ export function Header() {
   const { user, loading, account, openAuth } = useAuth();
   const [mobile, setMobile] = useState(false);
   const nav = user?.role === 'admin' ? [...NAV, { href: '/admin', label: 'Admin' }] : NAV;
-  const active = (n: { href: string; match?: string }) => pathname === n.href || pathname.startsWith(n.match ?? `${n.href}/`) || (n.href !== '/' && pathname === n.href);
+  const active = (n: { href: string; match?: string }) =>
+    pathname === n.href || pathname.startsWith(n.match ?? `${n.href}/`) || (n.href !== '/' && pathname === n.href);
   return (
     <header className="sticky top-0 z-40 border-b border-edge/70 bg-[#0b0e11]/95 backdrop-blur">
-      <div className="mx-auto flex h-14 max-w-[1920px] items-center gap-4 px-3 md:px-4">
+      <div className="mx-auto flex h-14 max-w-[1920px] items-center gap-1 px-2 md:gap-3 md:px-4">
         <Logo />
         <nav className="hidden items-center gap-0.5 lg:flex" aria-label="Main">
           {nav.map((n) => (
-            <Link key={n.href} href={n.href} className={clsx('rounded px-2.5 py-1.5 text-sm font-medium transition', active(n) ? 'text-gold' : 'text-ink hover:text-gold')}>
+            <Link
+              key={n.href}
+              aria-current={active(n) ? 'page' : undefined}
+              href={n.href}
+              className={clsx('rounded px-2.5 py-1.5 text-sm font-medium transition', active(n) ? 'text-gold' : 'text-ink hover:text-gold')}
+            >
               {n.label}
             </Link>
           ))}
@@ -123,15 +136,15 @@ export function Header() {
         <div className="ml-auto flex items-center gap-2">
           <button
             onClick={() => window.dispatchEvent(new Event('aix:palette'))}
-            className="hidden items-center gap-2 rounded-md border border-edge px-3 py-1.5 text-xs text-sub hover:border-sub md:flex"
+            className="flex min-h-10 min-w-10 items-center justify-center gap-2 rounded-md border border-edge p-2 text-xs text-sub hover:border-sub"
             aria-label="Search markets"
           >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
               <circle cx="11" cy="11" r="7" />
               <path d="m20 20-3.5-3.5" />
             </svg>
-            Search models
-            <kbd className="rounded bg-hover px-1 text-[10px]">Ctrl K</kbd>
+            <span className="hidden xl:inline">Search models</span>
+            <kbd className="hidden xl:block rounded bg-hover px-1 text-[10px]">Ctrl K</kbd>
           </button>
           {loading ? null : user ? (
             <>
@@ -143,7 +156,7 @@ export function Header() {
             </>
           ) : (
             <>
-              <Button variant="ghost" className="px-3 py-1.5" onClick={() => openAuth('login')}>
+              <Button variant="ghost" className="max-[480px]:hidden px-3 py-1.5" onClick={() => openAuth('login')}>
                 Log in
               </Button>
               <Button className="px-3 py-1.5" onClick={() => openAuth('register')}>
@@ -160,8 +173,25 @@ export function Header() {
       </div>
       {mobile ? (
         <nav className="border-t border-edge px-3 py-2 lg:hidden" aria-label="Mobile">
+          {!user && (
+            <button
+              className="px-3 py-2 text-gold min-[481px]:hidden"
+              onClick={() => {
+                setMobile(false);
+                openAuth('login');
+              }}
+            >
+              Log in
+            </button>
+          )}
           {nav.map((n) => (
-            <Link key={n.href} href={n.href} onClick={() => setMobile(false)} className={clsx('block rounded px-3 py-2 text-sm', active(n) ? 'text-gold' : 'text-ink')}>
+            <Link
+              key={n.href}
+              aria-current={active(n) ? 'page' : undefined}
+              href={n.href}
+              onClick={() => setMobile(false)}
+              className={clsx('block rounded px-3 py-2 text-sm', active(n) ? 'text-gold' : 'text-ink')}
+            >
               {n.label}
             </Link>
           ))}

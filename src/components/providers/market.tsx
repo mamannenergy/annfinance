@@ -45,7 +45,7 @@ export function MarketProvider({ children }: { children: React.ReactNode }) {
     offsetRef.current = r.serverTime - (r.t0 + r.t1) / 2;
     setState((prev) => (prev.version === r.state.version && prev.updatedAt === r.state.updatedAt ? prev : r.state));
     setReady(true);
-    setError(null);
+    setError(navigator.onLine ? null : 'Offline');
   }, []);
   const onError = useCallback((e: unknown) => {
     setError(e instanceof Error ? e.message : 'Could not load market data');
@@ -57,6 +57,10 @@ export function MarketProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let stop: (() => void) | null = null;
     let cancelled = false;
+    const offline = () => onError(new Error('Offline'));
+    const reconnect = () => void refresh();
+    window.addEventListener('offline', offline);
+    window.addEventListener('online', reconnect);
     fetchState().then(applyState).catch(onError);
     // Admin price changes, listings and settings arrive live (a Firestore listener; a slow poll in local mode).
     import('@/lib/backend')
@@ -73,17 +77,23 @@ export function MarketProvider({ children }: { children: React.ReactNode }) {
       .catch(onError);
     return () => {
       cancelled = true;
+      window.removeEventListener('offline', offline);
+      window.removeEventListener('online', reconnect);
       stop?.();
     };
-  }, [applyState, onError]);
+  }, [applyState, onError, refresh]);
 
   useEffect(() => {
-    const tick = () => setNow(serverNow());
+    const tick = () => {
+      if (!document.hidden) setNow(serverNow());
+    };
+    document.addEventListener('visibilitychange', tick);
     const first = setTimeout(tick, 0);
     const id = setInterval(tick, 1000);
     return () => {
       clearTimeout(first);
       clearInterval(id);
+      document.removeEventListener('visibilitychange', tick);
     };
   }, [serverNow]);
 
@@ -95,22 +105,30 @@ export function MarketProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!ready) return;
     let cancelled = false;
+    // Each new asset or adjustment snapshot starts a fresh cache.
+    const cache = new Map(assets.map((a) => [a.symbol, new Map<number, number>()]));
     const compute = () => {
+      if (document.hidden) return;
       const t = serverNow();
       const m = new Map<string, TickerStats>();
-      for (const a of assets) if (t >= a.launch) m.set(a.symbol, tickerStats(a, t, adj.get(a.symbol)));
+      for (const a of assets) if (t >= a.launch) m.set(a.symbol, tickerStats(a, t, adj.get(a.symbol), cache.get(a.symbol)));
       if (!cancelled) setStats(m);
     };
     const first = setTimeout(compute, 30);
     const id = setInterval(compute, STATS_MS);
+    document.addEventListener('visibilitychange', compute);
     return () => {
       cancelled = true;
       clearTimeout(first);
       clearInterval(id);
+      document.removeEventListener('visibilitychange', compute);
     };
   }, [ready, assets, adj, serverNow]);
 
-  const value = useMemo<MarketValue>(() => ({ ready, error, state, assets, map, adj, serverNow, refresh }), [ready, error, state, assets, map, adj, serverNow, refresh]);
+  const value = useMemo<MarketValue>(
+    () => ({ ready, error, state, assets, map, adj, serverNow, refresh }),
+    [ready, error, state, assets, map, adj, serverNow, refresh],
+  );
 
   return (
     <MarketCtx.Provider value={value}>
@@ -149,6 +167,6 @@ export function useLivePrice(symbol: string | undefined): number {
 export function useTicker(symbol: string | undefined): { price: number; change24: number; stats?: TickerStats } {
   const price = useLivePrice(symbol);
   const stats = useStats().get(symbol ?? '');
-  const change24 = stats && stats.open24 > 0 && Number.isFinite(price) ? price / stats.open24 - 1 : stats?.change24 ?? NaN;
+  const change24 = stats && stats.open24 > 0 && Number.isFinite(price) ? price / stats.open24 - 1 : (stats?.change24 ?? NaN);
   return { price, change24, stats };
 }

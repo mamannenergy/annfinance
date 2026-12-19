@@ -11,9 +11,8 @@ import type { AccountSnapshot, Holding, HoldingView, OrderDoc, OrderSide, OrderT
 const MAX_OPEN_ORDERS = 50;
 const MONEY_EPS = 1e-8;
 
-export const r8 = (x: number): number => Math.round(x * 1e8) / 1e8;
-const floor8 = (x: number): number => Math.floor(x * 1e8 + 1e-6) / 1e8;
-
+import { buyEstimate, budgetUnits, r8, floor8 } from './preview';
+export { r8 } from './preview';
 function holdingOf(u: UserDoc, symbol: string): Holding {
   const h = u.holdings?.[symbol];
   return h ? { ...h } : { qty: 0, reserved: 0, avgCost: 0, realizedPnl: 0 };
@@ -102,6 +101,8 @@ export interface PlaceOrderInput {
   type: OrderType;
   qty?: number;
   quoteQty?: number;
+  reviewedFee?: number;
+  reviewedMid?: number;
   price?: number;
   stopPrice?: number;
 }
@@ -119,6 +120,8 @@ export async function placeOrder(userId: string, input: PlaceOrderInput): Promis
   const q = quote(a, now, adjs);
   if (!Number.isFinite(q.mid) || q.mid <= 0) throw new AppError(409, 'No price is available for this market');
   const feeRate = settings.feeRate;
+  if ((input.reviewedFee !== undefined && feeRate !== input.reviewedFee) || (input.reviewedMid && Math.abs(q.mid / input.reviewedMid - 1) > 0.005))
+    throw new AppError(409, 'Quote or fee changed. Review your order again.');
   const minOrder = settings.minOrderGBP;
 
   const hasQty = typeof input.qty === 'number' && input.qty > 0;
@@ -138,6 +141,7 @@ export async function placeOrder(userId: string, input: PlaceOrderInput): Promis
   return getRepo().transact(userId, async (tx) => {
     const u = tx.user;
     if (u.status !== 'active') throw new AppError(403, 'This account is suspended');
+    if (input.side === 'buy' && hasQuote && input.quoteQty! > u.cash) throw new AppError(400, 'Spend exceeds available cash');
     const h = holdingOf(u, a.symbol);
     const order: OrderDoc = {
       id: newId('o_'),
@@ -159,15 +163,9 @@ export async function placeOrder(userId: string, input: PlaceOrderInput): Promis
     }
 
     const takeBuy = (capPrice: number | null) => {
-      let qty: number;
-      if (hasQuote) {
-        const px0 = Math.min(capPrice ?? Infinity, q.ask * (1 + slippage(a, q.mid, input.quoteQty!)));
-        qty = floor8(input.quoteQty! / (px0 * (1 + feeRate)));
-      } else {
-        qty = floor8(input.qty!);
-      }
+      const { qty, px, cost } = buyEstimate(a, q, feeRate, capPrice, false, input.qty ?? 0, input.quoteQty);
       if (qty <= 0) throw new AppError(400, 'Amount is too small');
-      const px = Math.min(capPrice ?? Infinity, q.ask * (1 + slippage(a, q.mid, qty * q.ask)));
+      if (hasQuote && cost > input.quoteQty!) throw new AppError(409, 'Recheck the spending limit');
       checkMin(qty * px);
       order.qty = qty;
       applyFill(tx, order, px, now, 'taker', feeRate);
@@ -188,7 +186,7 @@ export async function placeOrder(userId: string, input: PlaceOrderInput): Promis
     const rest = () => {
       if ((u.openOrderCount ?? 0) >= MAX_OPEN_ORDERS) throw new AppError(400, `You can have at most ${MAX_OPEN_ORDERS} open orders`);
       if (input.side === 'buy') {
-        const qty = hasQty ? floor8(input.qty!) : floor8(input.quoteQty! / (limit * (1 + feeRate)));
+        const qty = hasQty ? floor8(input.qty!) : budgetUnits(input.quoteQty!, limit, feeRate);
         if (qty <= 0) throw new AppError(400, 'Amount is too small');
         checkMin(qty * limit);
         const reserve = r8(qty * limit * (1 + feeRate));
@@ -272,10 +270,14 @@ export function scanOrder(o: OrderDoc, a: Asset, adjs: Adjustment[] | undefined,
           const ask = p * (1 + spread / 2);
           const bid = p * (1 - spread / 2);
           if (o.side === 'buy' && ask <= limit) {
-            return triggeredAt === ts ? { kind: 'fill', ts, price: Math.min(limit, ask), liquidity: 'taker' } : { kind: 'fill', ts, price: limit, liquidity: 'maker' };
+            return triggeredAt === ts
+              ? { kind: 'fill', ts, price: Math.min(limit, ask), liquidity: 'taker' }
+              : { kind: 'fill', ts, price: limit, liquidity: 'maker' };
           }
           if (o.side === 'sell' && bid >= limit) {
-            return triggeredAt === ts ? { kind: 'fill', ts, price: Math.max(limit, bid), liquidity: 'taker' } : { kind: 'fill', ts, price: limit, liquidity: 'maker' };
+            return triggeredAt === ts
+              ? { kind: 'fill', ts, price: Math.max(limit, bid), liquidity: 'taker' }
+              : { kind: 'fill', ts, price: limit, liquidity: 'maker' };
           }
         }
       }

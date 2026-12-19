@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '@/lib/client/api';
 import type { AccountSnapshot, OrderDoc, PublicUser } from '@/lib/core/types';
 
@@ -39,16 +39,34 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [account, setAccount] = useState<AccountSnapshot | null>(null);
   const [openOrders, setOpenOrders] = useState<OrderDoc[]>([]);
   const [accountVersion, setAccountVersion] = useState(0);
+  const epoch = useRef(0);
+  const request = useRef(0);
   const [authMode, setAuthMode] = useState<AuthMode | null>(null);
 
   useEffect(() => {
     let stop: (() => void) | null = null;
     let cancelled = false;
-    const load = () =>
-      api<{ user: PublicUser | null }>('/api/auth/me')
-        .then((r) => setUser(r.user))
-        .catch(() => setUser(null))
-        .finally(() => setLoading(false));
+    const load = () => {
+      const stamp = ++epoch.current;
+      return api<{ user: PublicUser | null }>('/api/auth/me')
+        .then((r) => {
+          if (!cancelled && stamp === epoch.current) {
+            setUser(r.user);
+            setAccount(null);
+            setOpenOrders([]);
+          }
+        })
+        .catch(() => {
+          if (!cancelled && stamp === epoch.current) {
+            setUser(null);
+            setAccount(null);
+            setOpenOrders([]);
+          }
+        })
+        .finally(() => {
+          if (!cancelled) setLoading(false);
+        });
+    };
     load();
     // Follow sign-ins and sign-outs that happen in another tab.
     import('@/lib/backend')
@@ -79,40 +97,67 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (r.fills > 0) window.dispatchEvent(new CustomEvent('aix:fills', { detail: r.fills }));
   }, []);
   const onAccountError = useCallback((e: unknown) => {
-    if ((e as { status?: number }).status === 401) {
+    setAccount(null);
+    if ([401, 403].includes((e as { status?: number }).status ?? 0)) {
       setUser(null);
       setAccount(null);
       setOpenOrders([]);
     }
   }, []);
-  const refreshAccount = useCallback(
-    () => api<AccountResponse>('/api/account').then(applyAccount).catch(onAccountError),
-    [applyAccount, onAccountError],
-  );
+  const refreshAccount = useCallback(async () => {
+    const stamp = epoch.current;
+    const seq = ++request.current;
+    try {
+      const result = await api<AccountResponse>('/api/account');
+      if (stamp !== epoch.current || seq !== request.current) return false;
+      applyAccount(result);
+      return true;
+    } catch (error) {
+      if (stamp === epoch.current && seq === request.current) onAccountError(error);
+      return false;
+    }
+  }, [applyAccount, onAccountError]);
 
   const userId = user?.id;
   useEffect(() => {
     if (!userId) return;
-    let last = 0;
-    const load = () => {
+    let last = 0,
+      delay = ACCOUNT_POLL_MS,
+      busy = false,
+      alive = true;
+    let id: ReturnType<typeof setTimeout>;
+    const schedule = () => {
+      clearTimeout(id);
+      if (alive) id = setTimeout(load, delay);
+    };
+    async function load() {
+      if (!alive || busy) return;
+      if (document.hidden) {
+        schedule();
+        return;
+      }
+      busy = true;
       last = Date.now();
-      api<AccountResponse>('/api/account').then(applyAccount).catch(onAccountError);
+      const ok = await refreshAccount();
+      delay = ok ? ACCOUNT_POLL_MS : Math.min(96000, delay * 2);
+      busy = false;
+      schedule();
+    }
+    const resume = () => {
+      if (!document.hidden && Date.now() - last > 5000) void load();
     };
-    load();
-    const id = setInterval(() => {
-      if (document.visibilityState === 'visible') load();
-    }, ACCOUNT_POLL_MS);
-    const onVisible = () => {
-      if (document.visibilityState === 'visible' && Date.now() - last > 5_000) load();
-    };
-    document.addEventListener('visibilitychange', onVisible);
+    void load();
+    document.addEventListener('visibilitychange', resume);
+    window.addEventListener('online', resume);
     return () => {
-      clearInterval(id);
-      document.removeEventListener('visibilitychange', onVisible);
+      alive = false;
+      clearTimeout(id);
+      document.removeEventListener('visibilitychange', resume);
+      window.removeEventListener('online', resume);
     };
-  }, [userId, applyAccount, onAccountError]);
-
+  }, [userId, refreshAccount]);
   const setSession = useCallback((u: PublicUser | null) => {
+    epoch.current++;
     setUser(u);
     if (!u) {
       setAccount(null);

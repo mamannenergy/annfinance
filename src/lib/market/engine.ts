@@ -289,7 +289,7 @@ export interface TickerStats {
 }
 
 /** 24h and 7d statistics (sampled every 15 minutes / 4 hours). */
-export function tickerStats(a: Asset, now: number, adjs?: Adjustment[]): TickerStats {
+export function tickerStats(a: Asset, now: number, adjs?: Adjustment[], intervals?: Map<number, number>): TickerStats {
   const price = priceAt(a, now, adjs);
   const pop = popularity(a, now);
   const dayAgo = Math.max(now - DAY_MS, a.launch);
@@ -300,12 +300,14 @@ export function tickerStats(a: Asset, now: number, adjs?: Adjustment[]): TickerS
   const step = 15 * 60_000;
   let prev = open24;
   for (let t = Math.floor(dayAgo / step) * step + step; t < now; t += step) {
-    const p = priceAt(a, t, adjs);
+    const p = intervals?.get(t) ?? priceAt(a, t, adjs);
+    if (intervals && !intervals.has(t)) intervals.set(t, p);
     if (p > high) high = p;
     if (p < low) low = p;
     volume += 0.03 * p * a.supply * (step / DAY_MS) * (0.55 + 0.9 * u01(a.seed, 640, t / step)) * (1 + 20 * Math.abs(Math.log(p / prev)));
     prev = p;
   }
+  if (intervals) for (const key of intervals.keys()) if (key <= dayAgo || key >= now) intervals.delete(key);
   const weekAgo = Math.max(now - 7 * DAY_MS, a.launch);
   const spark: number[] = [];
   const sStep = (now - weekAgo) / 42;

@@ -60,12 +60,15 @@ export function ModelsDirectory() {
       if (org !== 'all' && a.org !== org) return false;
       if (openOnly && !a.open) return false;
       const s = q.trim().toLowerCase();
-      return !s || a.name.toLowerCase().includes(s) || a.org.toLowerCase().includes(s) || a.symbol.toLowerCase().includes(s) || a.desc.toLowerCase().includes(s);
+      return (
+        !s || a.name.toLowerCase().includes(s) || a.org.toLowerCase().includes(s) || a.symbol.toLowerCase().includes(s) || a.desc.toLowerCase().includes(s)
+      );
     })
     .sort((x, y) => y.launch - x.launch);
 
+  const [limit, more] = useState(36);
   const byYear = new Map<number, typeof list>();
-  for (const a of list) {
+  for (const a of list.slice(0, limit)) {
     const y = Number(a.released.slice(0, 4));
     byYear.set(y, [...(byYear.get(y) ?? []), a]);
   }
@@ -85,8 +88,8 @@ export function ModelsDirectory() {
         <div>
           <h1 className="text-2xl font-bold">AI models & tools directory</h1>
           <p className="mt-2 max-w-3xl text-sm leading-relaxed text-sub">
-            Every listed AI system from the first learning machines of 1958 to the frontier models of December 2026 — {assets.length} in total. Each one trades on the exchange, and its chart
-            follows its popularity from launch day to today.
+            Every listed AI system from the first learning machines of 1958 to the frontier models of December 2026 — {assets.length} in total. Each one
+            trades on the exchange, and its chart follows its popularity from launch day to today.
           </p>
         </div>
         <div className="rounded-md border border-edge/60 bg-panel p-3">
@@ -103,15 +106,31 @@ export function ModelsDirectory() {
       </div>
 
       <div className="sticky top-14 z-20 mt-5 flex flex-wrap items-center gap-2 rounded-md border border-edge/60 bg-panel/95 p-2 backdrop-blur">
-        <input value={q} onChange={(ev) => setQ(ev.target.value)} placeholder="Search models, labs, descriptions…" className="w-64 rounded border border-edge bg-base px-2.5 py-1.5 text-sm outline-none focus:border-gold" />
-        <select value={era} onChange={(ev) => setEra(ev.target.value as typeof era)} className="rounded border border-edge bg-base px-2 py-1.5 text-sm">
+        <input
+          aria-label="Search model directory"
+          value={q}
+          onChange={(ev) => setQ(ev.target.value)}
+          placeholder="Search models, labs, descriptions…"
+          className="w-64 rounded border border-edge bg-base px-2.5 py-1.5 text-sm outline-none focus:border-gold"
+        />
+        <select
+          aria-label="Release era"
+          value={era}
+          onChange={(ev) => setEra(ev.target.value as typeof era)}
+          className="rounded border border-edge bg-base px-2 py-1.5 text-sm"
+        >
           {ERAS.map((x) => (
             <option key={x.id} value={x.id}>
               {x.label}
             </option>
           ))}
         </select>
-        <select value={cat} onChange={(ev) => setCat(ev.target.value as Category | 'all')} className="rounded border border-edge bg-base px-2 py-1.5 text-sm">
+        <select
+          aria-label="Model category"
+          value={cat}
+          onChange={(ev) => setCat(ev.target.value as Category | 'all')}
+          className="rounded border border-edge bg-base px-2 py-1.5 text-sm"
+        >
           <option value="all">All categories</option>
           {CATEGORY_ORDER.map((c) => (
             <option key={c} value={c}>
@@ -119,7 +138,12 @@ export function ModelsDirectory() {
             </option>
           ))}
         </select>
-        <select value={org} onChange={(ev) => setOrg(ev.target.value)} className="max-w-[220px] rounded border border-edge bg-base px-2 py-1.5 text-sm">
+        <select
+          aria-label="Developer"
+          value={org}
+          onChange={(ev) => setOrg(ev.target.value)}
+          className="max-w-[220px] rounded border border-edge bg-base px-2 py-1.5 text-sm"
+        >
           <option value="all">All developers</option>
           {orgs.map((o) => (
             <option key={o} value={o}>
@@ -130,7 +154,9 @@ export function ModelsDirectory() {
         <label className="flex items-center gap-1.5 text-sm text-sub">
           <input type="checkbox" className="range-gold" checked={openOnly} onChange={(ev) => setOpenOnly(ev.target.checked)} /> Open weights only
         </label>
-        <span className="ml-auto text-xs text-sub">{list.length} shown</span>
+        <span className="ml-auto text-xs text-sub">
+          {Math.min(limit, list.length)} of {list.length} shown
+        </span>
       </div>
 
       <div className="mt-4 space-y-8">
@@ -148,7 +174,11 @@ export function ModelsDirectory() {
                 const p = now ? priceAt(a, now, adj.get(a.symbol)) : NaN;
                 const ch = st && st.open24 > 0 ? p / st.open24 - 1 : NaN;
                 return (
-                  <Link key={a.symbol} href={`/trade/${a.symbol}`} className="group rounded-md border border-edge/60 bg-panel p-3 transition hover:border-gold/50">
+                  <Link
+                    key={a.symbol}
+                    href={`/trade/${a.symbol}`}
+                    className="group rounded-md border border-edge/60 bg-panel p-3 transition hover:border-gold/50"
+                  >
                     <div className="flex items-start gap-3">
                       <AssetIcon symbol={a.symbol} org={a.org} size={32} />
                       <div className="min-w-0 flex-1">
@@ -183,6 +213,11 @@ export function ModelsDirectory() {
         ))}
         {!list.length ? <div className="py-10 text-center text-sm text-faint">No models match your filters.</div> : null}
       </div>
+      {list.length > limit && (
+        <button className="mt-5 p-3 text-gold" onClick={() => more(limit + 36)}>
+          Load more models
+        </button>
+      )}
     </div>
   );
 }

@@ -92,7 +92,7 @@ export function AuthForm({ mode, onMode, onDone }: { mode: 'login' | 'register';
       ) : null}
       <form onSubmit={submit} className="space-y-3" noValidate>
         {mode === 'register' ? (
-          <Field label="Display name" hint="Shown on the public leaderboard.">
+          <Field label="Display name" hint="Choose a nickname. Public ranking is optional.">
             <input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} autoComplete="nickname" maxLength={32} required />
           </Field>
         ) : null}
@@ -117,14 +117,22 @@ export function AuthForm({ mode, onMode, onDone }: { mode: 'login' | 'register';
         {mode === 'register' ? (
           <>
             <Field label="Confirm password">
-              <input className={inputClass} type={show ? 'text' : 'password'} value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" required />
+              <input
+                className={inputClass}
+                type={show ? 'text' : 'password'}
+                value={confirm}
+                onChange={(e) => setConfirm(e.target.value)}
+                autoComplete="new-password"
+                required
+              />
             </Field>
             <label className="flex items-start gap-2 text-xs text-sub">
               <input type="checkbox" className="range-gold mt-0.5" checked={accept} onChange={(e) => setAccept(e.target.checked)} />
               <span>
-                I understand this is a trading simulator: balances are virtual demo funds with no cash value, and prices are modelled from AI popularity. I agree to the{' '}
+                I understand this is a trading simulator: balances are virtual demo funds with no cash value, and prices are modelled from AI popularity. I
+                agree to the{' '}
                 <Link href="/terms" className="text-gold hover:underline" target="_blank">
-                  terms
+                  terms and privacy notice
                 </Link>
                 .
               </span>

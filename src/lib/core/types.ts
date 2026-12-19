@@ -44,6 +44,7 @@ export interface UserDoc {
   tradeCount: number;
   volume: number;
   openOrderCount: number;
+  rankingAlias?: string;
   watchlist: string[];
   alerts: PriceAlert[];
   tokenVersion?: number;
@@ -122,6 +123,7 @@ export interface PublicUser {
   role: Role;
   status: UserStatus;
   createdAt: number;
+  rankingAlias?: string;
   watchlist: string[];
   alerts: PriceAlert[];
   resets: number;
@@ -138,6 +140,7 @@ export function toPublicUser(u: UserDoc, isAdmin = u.role === 'admin'): PublicUs
     role: isAdmin ? 'admin' : 'user',
     status: u.status,
     createdAt: u.createdAt,
+    rankingAlias: u.rankingAlias ?? '',
     watchlist: u.watchlist ?? [],
     alerts: u.alerts ?? [],
     resets: u.resets ?? 0,

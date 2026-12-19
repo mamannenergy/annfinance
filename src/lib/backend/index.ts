@@ -20,6 +20,11 @@ export function initBackend(): Promise<void> {
           import('./auth-firebase'),
         ]);
         const app = getApps()[0] ?? initializeApp(backendConfig.firebase);
+        const key = process.env.NEXT_PUBLIC_APP_CHECK_SITE_KEY?.trim();
+        if (key) {
+          const { initializeAppCheck, ReCaptchaEnterpriseProvider } = await import('firebase/app-check');
+          initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider(key), isTokenAutoRefreshEnabled: true });
+        }
         setRepo(new FirebaseRepo(app));
         setAuthAdapter(new FirebaseAuthAdapter(app));
       } else {
@@ -62,14 +67,10 @@ export async function watchMarket(cb: (s: MarketState) => void, onError?: (e: Er
   await initBackend();
   const repo = getRepo() as ReturnType<typeof getRepo> & { watchMarket?: (cb: (s: MarketState) => void, onError?: (e: Error) => void) => () => void };
   if (repo.watchMarket) {
-    let first = true;
     const unsub = repo.watchMarket(
       (s) => {
         primeMarket(s);
-        if (first) {
-          first = false;
-          setMarketLive(true);
-        }
+        setMarketLive(true);
         cb(s);
       },
       (e) => {

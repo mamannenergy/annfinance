@@ -108,6 +108,7 @@ export function TradingChart({ symbol, className, defaultTf, compact, previewAdj
   const boxRef = useRef<HTMLDivElement>(null);
   const fallbackPrefs = useMemo<Prefs>(() => ({ ...DEFAULT_PREFS, tf: defaultTf ?? DEFAULT_PREFS.tf }), [defaultTf]);
   const [prefs, savePrefs] = useStoredJSON<Prefs>(prefsKey, fallbackPrefs);
+  const [search, searchFor] = useState('');
   const [compare, setCompare] = useState<string>('');
   const [menu, setMenu] = useState<'ind' | 'type' | 'cmp' | null>(null);
   const [legend, setLegend] = useState<Legend | null>(null);
@@ -134,10 +135,22 @@ export function TradingChart({ symbol, className, defaultTf, compact, previewAdj
     const d = priceDecimals(priceAt(asset, now, adjs));
     const chart = createChart(box, {
       autoSize: true,
-      layout: { background: { type: ColorType.Solid, color: '#0b0e11' }, textColor: '#848e9c', fontSize: 11, panes: { separatorColor: '#2b3139', separatorHoverColor: '#3b4149' } },
+      layout: {
+        background: { type: ColorType.Solid, color: '#0b0e11' },
+        textColor: '#848e9c',
+        fontSize: 11,
+        panes: { separatorColor: '#2b3139', separatorHoverColor: '#3b4149' },
+      },
       grid: { vertLines: { color: '#161a1e' }, horzLines: { color: '#161a1e' } },
-      crosshair: { mode: CrosshairMode.Normal, vertLine: { color: '#5e6673', labelBackgroundColor: '#2b3139' }, horzLine: { color: '#5e6673', labelBackgroundColor: '#2b3139' } },
-      rightPriceScale: { borderColor: '#2b3139', mode: compareAsset ? PriceScaleMode.Percentage : prefs.log ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal },
+      crosshair: {
+        mode: CrosshairMode.Normal,
+        vertLine: { color: '#5e6673', labelBackgroundColor: '#2b3139' },
+        horzLine: { color: '#5e6673', labelBackgroundColor: '#2b3139' },
+      },
+      rightPriceScale: {
+        borderColor: '#2b3139',
+        mode: compareAsset ? PriceScaleMode.Percentage : prefs.log ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal,
+      },
       timeScale: { borderColor: '#2b3139', timeVisible: tfMs < 86_400_000, secondsVisible: false, rightOffset: 6 },
     });
     chartRef.current = chart;
@@ -145,15 +158,33 @@ export function TradingChart({ symbol, className, defaultTf, compact, previewAdj
 
     let main: ISeriesApi<SeriesType>;
     if (prefs.type === 'line') main = chart.addSeries(LineSeries, { color: '#f5b83d', lineWidth: 2, priceFormat });
-    else if (prefs.type === 'area') main = chart.addSeries(AreaSeries, { lineColor: '#2962ff', topColor: 'rgba(41,98,255,0.35)', bottomColor: 'rgba(41,98,255,0)', lineWidth: 2, priceFormat });
+    else if (prefs.type === 'area')
+      main = chart.addSeries(AreaSeries, {
+        lineColor: '#2962ff',
+        topColor: 'rgba(41,98,255,0.35)',
+        bottomColor: 'rgba(41,98,255,0)',
+        lineWidth: 2,
+        priceFormat,
+      });
     else if (prefs.type === 'bars') main = chart.addSeries(BarSeries, { upColor: UP, downColor: DOWN, priceFormat });
-    else main = chart.addSeries(CandlestickSeries, { upColor: UP, downColor: DOWN, borderVisible: false, wickUpColor: UP, wickDownColor: DOWN, priceFormat });
+    else
+      main = chart.addSeries(CandlestickSeries, { upColor: UP, downColor: DOWN, borderVisible: false, wickUpColor: UP, wickDownColor: DOWN, priceFormat });
 
     const ind = new Set(prefs.ind);
-    const vol = ind.has('volume') ? chart.addSeries(HistogramSeries, { priceScaleId: 'vol', priceFormat: { type: 'volume' }, lastValueVisible: false, priceLineVisible: false }) : null;
+    const vol = ind.has('volume')
+      ? chart.addSeries(HistogramSeries, { priceScaleId: 'vol', priceFormat: { type: 'volume' }, lastValueVisible: false, priceLineVisible: false })
+      : null;
     if (vol) chart.priceScale('vol').applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
     const overlay = (color: string, width: 1 | 2 = 1, style: LineStyle = LineStyle.Solid) =>
-      chart.addSeries(LineSeries, { color, lineWidth: width, lineStyle: style, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, priceFormat });
+      chart.addSeries(LineSeries, {
+        color,
+        lineWidth: width,
+        lineStyle: style,
+        priceLineVisible: false,
+        lastValueVisible: false,
+        crosshairMarkerVisible: false,
+        priceFormat,
+      });
     const ma7 = ind.has('ma7') ? overlay('#f5b83d') : null;
     const ma25 = ind.has('ma25') ? overlay('#e040fb') : null;
     const ma99 = ind.has('ma99') ? overlay('#29b6f6') : null;
@@ -162,7 +193,9 @@ export function TradingChart({ symbol, className, defaultTf, compact, previewAdj
     const bbM = ind.has('bb') ? overlay('#7e57c2', 1, LineStyle.Dashed) : null;
     const bbL = ind.has('bb') ? overlay('#7e57c2') : null;
     const vw = ind.has('vwap') ? overlay('#26c6da', 2) : null;
-    const preview = previewAdjustments?.length ? chart.addSeries(LineSeries, { color: '#f5b83d', lineWidth: 2, lineStyle: LineStyle.Dashed, title: 'Preview', priceFormat }) : null;
+    const preview = previewAdjustments?.length
+      ? chart.addSeries(LineSeries, { color: '#f5b83d', lineWidth: 2, lineStyle: LineStyle.Dashed, title: 'Preview', priceFormat })
+      : null;
     const cmp = compareAsset ? chart.addSeries(LineSeries, { color: '#29b6f6', lineWidth: 2, title: compareAsset.symbol, priceFormat }) : null;
 
     let pane = 1;
@@ -186,7 +219,18 @@ export function TradingChart({ symbol, className, defaultTf, compact, previewAdj
     }
     if (ind.has('pop')) {
       const p = paneOf();
-      popS = chart.addSeries(AreaSeries, { lineColor: '#f5b83d', topColor: 'rgba(245,184,61,0.28)', bottomColor: 'rgba(245,184,61,0.02)', lineWidth: 1, title: 'Popularity', priceFormat: { type: 'price', precision: 1, minMove: 0.1 } }, p);
+      popS = chart.addSeries(
+        AreaSeries,
+        {
+          lineColor: '#f5b83d',
+          topColor: 'rgba(245,184,61,0.28)',
+          bottomColor: 'rgba(245,184,61,0.02)',
+          lineWidth: 1,
+          title: 'Popularity',
+          priceFormat: { type: 'price', precision: 1, minMove: 0.1 },
+        },
+        p,
+      );
     }
     const panes = chart.panes();
     if (panes.length > 1) {
@@ -194,7 +238,9 @@ export function TradingChart({ symbol, className, defaultTf, compact, previewAdj
       for (let i = 1; i < panes.length; i++) panes[i].setStretchFactor(1);
     }
 
-    const priceLines = (lines ?? []).map((l) => main.createPriceLine({ price: l.price, color: l.color, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true, title: l.title }));
+    const priceLines = (lines ?? []).map((l) =>
+      main.createPriceLine({ price: l.price, color: l.color, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true, title: l.title }),
+    );
     void priceLines;
 
     let raw: Candle[] = [];
@@ -204,7 +250,9 @@ export function TradingChart({ symbol, className, defaultTf, compact, previewAdj
 
     const toDisplay = (c: Candle[]) => (prefs.type === 'heikin' ? heikinAshi(c) : c);
     const mainBar = (c: Candle) =>
-      prefs.type === 'line' || prefs.type === 'area' ? { time: t(c.time), value: c.close } : { time: t(c.time), open: c.open, high: c.high, low: c.low, close: c.close };
+      prefs.type === 'line' || prefs.type === 'area'
+        ? { time: t(c.time), value: c.close }
+        : { time: t(c.time), open: c.open, high: c.high, low: c.low, close: c.close };
     const volBar = (c: Candle) => ({ time: t(c.time), value: c.volume, color: c.close >= c.open ? 'rgba(14,203,129,0.45)' : 'rgba(246,70,93,0.45)' });
 
     const apply = (candles: Candle[]) => {
@@ -232,7 +280,14 @@ export function TradingChart({ symbol, className, defaultTf, compact, previewAdj
         macdS.setData(pts(m.signal));
         macdH.setData(m.hist.map((x) => ({ time: t(x.time), value: x.value, color: x.value >= 0 ? 'rgba(14,203,129,0.6)' : 'rgba(246,70,93,0.6)' })));
       }
-      popS?.setData(pts(popularitySeries(asset, candles.map((c) => c.time))));
+      popS?.setData(
+        pts(
+          popularitySeries(
+            asset,
+            candles.map((c) => c.time),
+          ),
+        ),
+      );
       if (cmp && compareAsset) {
         const times = candles.map((c) => c.time);
         const cadj = adj.get(compareAsset.symbol);
@@ -259,7 +314,8 @@ export function TradingChart({ symbol, className, defaultTf, compact, previewAdj
       }
       const last = candles[candles.length - 1];
       lastTick = last ? Math.floor(serverNow() / TICK_MS) * TICK_MS : 0;
-      if (last) setLegend({ time: last.time, o: last.open, h: last.high, l: last.low, c: last.close, v: last.volume, pop: popularity(asset, serverNow()) });
+      if (last)
+        setLegend({ time: last.time, o: last.open, h: last.high, l: last.low, c: last.close, v: last.volume, pop: popularity(asset, serverNow()) });
     };
 
     apply(buildCandles(asset, tf, now, adjs, MAX_BARS[tf]));
@@ -284,7 +340,8 @@ export function TradingChart({ symbol, className, defaultTf, compact, previewAdj
     chart.subscribeCrosshairMove((param) => {
       if (!param.time || !raw.length) {
         const last = raw[raw.length - 1];
-        if (last) setLegend({ time: last.time, o: last.open, h: last.high, l: last.low, c: last.close, v: last.volume, pop: popularity(asset, serverNow()) });
+        if (last)
+          setLegend({ time: last.time, o: last.open, h: last.high, l: last.low, c: last.close, v: last.volume, pop: popularity(asset, serverNow()) });
         return;
       }
       const tm = param.time as number;
@@ -322,7 +379,9 @@ export function TradingChart({ symbol, className, defaultTf, compact, previewAdj
         }
         main.update(mainBar(disp) as never);
         vol?.update(volBar(updated));
-        setLegend((lg) => (lg && lg.time === updated.time ? { ...lg, h: updated.high, l: updated.low, c: updated.close, pop: popularity(asset, nowT) } : lg));
+        setLegend((lg) =>
+          lg && lg.time === updated.time ? { ...lg, h: updated.high, l: updated.low, c: updated.close, pop: popularity(asset, nowT) } : lg,
+        );
       },
     };
 
@@ -335,7 +394,7 @@ export function TradingChart({ symbol, className, defaultTf, compact, previewAdj
   }, [asset, adjs, prefs.tf, prefs.type, prefs.log, prefs.ind.join(','), compareAsset, previewKey, linesKey, markersKey, compact, ready]);
 
   useEffect(() => {
-    const id = setInterval(() => liveRef.current?.tick(), 1000);
+    const id = setInterval(() => document.visibilityState === 'visible' && liveRef.current?.tick(), 1000);
     return () => clearInterval(id);
   }, []);
 
@@ -346,8 +405,11 @@ export function TradingChart({ symbol, className, defaultTf, compact, previewAdj
   }, []);
 
   const compareOptions = useMemo(
-    () => [...assets].filter((a) => a.symbol !== symbol).sort((a, b) => b.hype - a.hype).slice(0, 60),
-    [assets, symbol],
+    () =>
+      [...assets]
+        .filter((a) => a.symbol !== symbol && [a.name, a.symbol, a.org].join(' ').toLowerCase().includes(search.trim().toLowerCase()))
+        .sort((a, b) => b.hype - a.hype),
+    [assets, symbol, search],
   );
 
   if (!asset) return <div className={clsx('flex items-center justify-center text-sm text-faint', className)}>Unknown market</div>;
@@ -357,14 +419,26 @@ export function TradingChart({ symbol, className, defaultTf, compact, previewAdj
     <div ref={wrapRef} className={clsx('flex h-full min-h-0 flex-col bg-base', fs && 'h-screen', className)}>
       <div className="flex flex-wrap items-center gap-1 border-b border-edge/60 px-2 py-1.5 text-xs">
         {TIMEFRAMES.map((x) => (
-          <button key={x.id} onClick={() => update({ tf: x.id })} className={clsx('rounded px-2 py-1 font-medium', prefs.tf === x.id ? 'bg-hover text-gold' : 'text-sub hover:text-ink')}>
+          <button
+            key={x.id}
+            onClick={() => update({ tf: x.id })}
+            className={clsx('rounded px-2 py-1 font-medium', prefs.tf === x.id ? 'bg-hover text-gold' : 'text-sub hover:text-ink')}
+          >
             {x.label}
           </button>
         ))}
         <span className="mx-1 h-4 w-px bg-edge" />
-        <ToolbarMenu label={CHART_TYPES.find((c) => c.id === prefs.type)?.label ?? 'Candles'} open={menu === 'type'} onToggle={() => setMenu(menu === 'type' ? null : 'type')}>
+        <ToolbarMenu
+          label={CHART_TYPES.find((c) => c.id === prefs.type)?.label ?? 'Candles'}
+          open={menu === 'type'}
+          onToggle={() => setMenu(menu === 'type' ? null : 'type')}
+        >
           {CHART_TYPES.map((c) => (
-            <button key={c.id} onClick={() => (update({ type: c.id }), setMenu(null))} className={clsx('block w-full px-3 py-1.5 text-left hover:bg-hover', prefs.type === c.id ? 'text-gold' : 'text-ink')}>
+            <button
+              key={c.id}
+              onClick={() => (update({ type: c.id }), setMenu(null))}
+              className={clsx('block w-full px-3 py-1.5 text-left hover:bg-hover', prefs.type === c.id ? 'text-gold' : 'text-ink')}
+            >
               {c.label}
             </button>
           ))}
@@ -385,20 +459,36 @@ export function TradingChart({ symbol, className, defaultTf, compact, previewAdj
         {!compact ? (
           <ToolbarMenu label={compare ? `vs ${compare}` : 'Compare'} open={menu === 'cmp'} onToggle={() => setMenu(menu === 'cmp' ? null : 'cmp')}>
             <div className="max-h-72 overflow-y-auto">
+              <input
+                aria-label="Find comparison"
+                placeholder="Find a model"
+                value={search}
+                onChange={(e) => searchFor(e.target.value)}
+                className="sticky top-0 w-full bg-panel p-2"
+              />
               {compare ? (
                 <button onClick={() => (setCompare(''), setMenu(null))} className="block w-full px-3 py-1.5 text-left text-down hover:bg-hover">
                   Remove comparison
                 </button>
               ) : null}
               {compareOptions.map((a) => (
-                <button key={a.symbol} onClick={() => (setCompare(a.symbol), setMenu(null))} className="block w-full px-3 py-1.5 text-left text-ink hover:bg-hover">
+                <button
+                  key={a.symbol}
+                  onClick={() => (setCompare(a.symbol), setMenu(null))}
+                  className="block w-full px-3 py-1.5 text-left text-ink hover:bg-hover"
+                >
                   {a.symbol} <span className="text-sub">· {a.name}</span>
                 </button>
               ))}
             </div>
           </ToolbarMenu>
         ) : null}
-        <button onClick={() => update({ log: !prefs.log })} disabled={!!compare} className={clsx('rounded px-2 py-1', prefs.log ? 'text-gold' : 'text-sub hover:text-ink')} title="Logarithmic scale">
+        <button
+          onClick={() => update({ log: !prefs.log })}
+          disabled={!!compare}
+          className={clsx('rounded px-2 py-1', prefs.log ? 'text-gold' : 'text-sub hover:text-ink')}
+          title="Logarithmic scale"
+        >
           Log
         </button>
         <div className="ml-auto flex items-center gap-1">
@@ -477,21 +567,38 @@ function ToolbarMenu({ label, open, onToggle, children }: { label: string; open:
       <button onClick={onToggle} className={clsx('rounded px-2 py-1', open ? 'bg-hover text-ink' : 'text-sub hover:text-ink')} aria-expanded={open}>
         {label} ▾
       </button>
-      {open ? <div className="absolute left-0 top-full z-30 mt-1 w-56 rounded-md border border-edge bg-raised py-1 text-xs shadow-xl">{children}</div> : null}
+      {open ? (
+        <div className="absolute left-0 top-full z-30 mt-1 w-56 rounded-md border border-edge bg-raised py-1 text-xs shadow-xl">{children}</div>
+      ) : null}
     </div>
   );
 }
 
 function IconBtn({ children, title, onClick }: { children: React.ReactNode; title: string; onClick: () => void }) {
   return (
-    <button onClick={onClick} title={title} aria-label={title} className="flex h-6 w-6 items-center justify-center rounded text-sub hover:bg-hover hover:text-ink">
+    <button
+      onClick={onClick}
+      title={title}
+      aria-label={title}
+      className="flex h-6 w-6 items-center justify-center rounded text-sub hover:bg-hover hover:text-ink"
+    >
       {children}
     </button>
   );
 }
 
 /** Small read-only line/area chart used for the market index and equity curves. */
-export function MiniAreaChart({ data, className, color = '#f5b83d', percent }: { data: { time: number; value: number }[]; className?: string; color?: string; percent?: boolean }) {
+export function MiniAreaChart({
+  data,
+  className,
+  color = '#f5b83d',
+  percent,
+}: {
+  data: { time: number; value: number }[];
+  className?: string;
+  color?: string;
+  percent?: boolean;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!ref.current || data.length < 2) return;

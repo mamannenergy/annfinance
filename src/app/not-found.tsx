@@ -2,7 +2,8 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { TradeView } from '@/components/trade/TradeView';
+import dynamic from 'next/dynamic';
+const TradeView = dynamic(() => import('@/components/trade/TradeView').then((m) => m.TradeView));
 
 /**
  * GitHub Pages serves this page for any unknown address. Markets listed by an
