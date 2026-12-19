@@ -15,6 +15,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: jobs
@@ -31,8 +32,9 @@ jobs:
     steps:
       - name: Check the service-account secret
         if: env.HAS_GCP_KEY != 'true'
+        # Until the secret is added this is a warning, not a failure, so GitHub
+        # does not e-mail a failed run every six hours.
         run: echo "::warning::The GCP_SERVICE_ACCOUNT_JSON secret is not set yet, so the jobs were skipped. Add it under Settings → Secrets and variables → Actions."
-
       - uses: actions/checkout@v7
         if: env.HAS_GCP_KEY == 'true'
       - uses: actions/setup-node@v7
@@ -53,6 +55,9 @@ jobs:
           if [ "$EVENT" = "workflow_dispatch" ]; then list="$REQUESTED"
           elif [ "$SCHEDULE" = "17 3 * * *" ]; then list="match audit news-impact backup"
           else list="match audit"; fi
+          list=$(printf '%s' "$list" | tr -cs 'a-z-' ' ' | xargs)
+          for task in $list; do case "$task" in match|audit|news-impact|backup) ;; *) exit 1 ;; esac; done
+          if [[ " $list " == *" backup "* ]]; then echo "requested=true" >> "$GITHUB_OUTPUT"; fi
           # Only export a backup when it can be encrypted.
           if [ "$HAS_BACKUP_PASSPHRASE" != "true" ]; then list=$(echo "$list" | sed 's/\bbackup\b//g'); fi
           list=$(echo "$list" | tr -cs 'a-z-' ' ' | xargs)
@@ -65,13 +70,19 @@ jobs:
           BACKUP_FILE: ${{ runner.temp }}/backup.json
           TASKS: ${{ steps.tasks.outputs.list }}
         run: npm run jobs -- $TASKS
+      - name: Require backup configuration for requested exports
+        if: always() && steps.tasks.outputs.requested == 'true' && env.HAS_BACKUP_PASSPHRASE != 'true'
+        run: |
+          echo "::error::Encrypted backup requested but passphrase unavailable."
+          exit 1
       - name: Encrypt the backup
         id: encrypt
         if: always() && contains(steps.tasks.outputs.list, 'backup')
         env:
           BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
         run: |
-          if [ ! -s "$RUNNER_TEMP/backup.json" ]; then echo "No backup was exported."; exit 0; fi
+          if [ ! -s "$RUNNER_TEMP/backup.json" ]; then echo "::error::No backup was exported."; exit 1; fi
+          node -e "const data=JSON.parse(require('fs').readFileSync(process.env.RUNNER_TEMP+'/backup.json','utf8')); if(data?.version!==1 || !data.exportedAt || !data.market || !['users','orders','trades','audit'].every(k=>Array.isArray(data[k])))process.exit(1)"
           openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -in "$RUNNER_TEMP/backup.json" -out "$RUNNER_TEMP/backup.json.enc" -pass env:BACKUP_PASSPHRASE
           rm -f "$RUNNER_TEMP/backup.json"
           echo "done=true" >> "$GITHUB_OUTPUT"
@@ -86,4 +97,20 @@ jobs:
           if-no-files-found: error
       - name: Remove any unencrypted export
         if: always()
-        run: rm -f "$RUNNER_TEMP/backup.json"
+        run: rm -f "$RUNNER_TEMP/backup.json" "$RUNNER_TEMP/backup.json.enc"
+      - name: Check age of last encrypted artifact
+        # Only once backups are configured; before the first backup exists this warns instead of failing.
+        if: always() && github.event_name == 'schedule' && env.HAS_GCP_KEY == 'true' && env.HAS_BACKUP_PASSPHRASE == 'true' && steps.encrypt.outputs.done != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" --jq '.artifacts[] | select(.expired==false and (.name|startswith("backup-")) and .size_in_bytes>0) | .created_at' > "$RUNNER_TEMP/backup-times"
+          latest=$(sort -r "$RUNNER_TEMP/backup-times" | head -1)
+          if [ -z "$latest" ]; then
+            echo "::warning::No encrypted backup yet. The first one is made by the daily 03:17 UTC run, or run this workflow by hand with the task 'backup'."
+            exit 0
+          fi
+          if [ "$(date -d "$latest" +%s)" -lt "$(date -d '30 hours ago' +%s)" ]; then
+            echo "::error::No recent encrypted backup found. Check backup workflow and recovery evidence."
+            exit 1
+          fi
